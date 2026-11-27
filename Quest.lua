@@ -562,6 +562,107 @@ function Q.Create()
     return true
 end
 
+------------------------------------------------------------------------
+-- listar para masmorras pela aba Masmorras (pedido do Fraga, 27/11): o mesmo caminho do Criar grupo
+-- da aba Missões, sem missão, com até 3 masmorras (o limite do Looking For Group clássico).
+------------------------------------------------------------------------
+Q.MAX_DUNGEONS = 3
+
+-- Masmorras que o Looking For Group oferece, da mais baixa para a mais alta.
+function Q.DungeonActivities()
+    local out = {}
+    for _, a in ipairs(activities(Q.DUNGEON_CATEGORY)) do out[#out + 1] = a end
+    table.sort(out, function(x, y)
+        if (x.min or 99) ~= (y.min or 99) then return (x.min or 99) < (y.min or 99) end
+        return (x.label or "") < (y.label or "")
+    end)
+    return out
+end
+
+-- A masmorra serve para o seu level? (a faixa sugerida pelo jogo, com folga de 2)
+function Q.DungeonFits(a, level)
+    level = level or UnitLevel("player") or 1
+    if not (a and a.min and a.max) then return true end
+    return level >= a.min - 2 and level <= a.max + 2
+end
+
+function Q.CanListDungeons(ids)
+    if IsInGroup() and not UnitIsGroupLeader("player") then return false, L["only the group leader can list the group"] end
+    if Q.HasListing() then return false, L["you already have a listing"] end
+    if Q.pendingCreate then return false, L["Listing your group..."] end
+    if NS.InLockdown() then return false, L["the game's chat restriction is active"] end
+    if ids and #ids == 0 then return false, L["pick at least one dungeon"] end
+    return true
+end
+
+-- Nomes das masmorras, separados por vírgula.
+function Q.DungeonNames(ids)
+    local names = {}
+    for _, id in ipairs(ids or {}) do
+        local name = NS.ActivityInfo and NS.ActivityInfo(id)
+        names[#names + 1] = (name and name ~= "") and name or tostring(id)
+    end
+    return table.concat(names, ", ")
+end
+
+-- Chamar SOMENTE de dentro de um OnClick (CreateListing exige o clique do jogador; é a única ação
+-- protegida desse clique: a busca dos jogadores vem no clique seguinte, em Buscar jogadores).
+function Q.ListDungeons(ids)
+    local ok, why = Q.CanListDungeons(ids)
+    if not ok then NS.Print(format(L["not listed: %s."], why)) return false end
+    local list = {}
+    for _, id in ipairs(ids) do
+        if num(id) and #list < Q.MAX_DUNGEONS then list[#list + 1] = id end
+    end
+    -- os mesmos campos do botão "Listar" do jogo (ver Q.Create): sem missão e sem descrição
+    local styles = Enum and Enum.LFGEntryGeneralPlaystyle
+    local voice = Enum and Enum.LFGEntryVoiceMode
+    local data = {
+        activityIDs = list,
+        newPlayerFriendly = false,
+        generalPlaystyle = (styles and styles.FunRelaxed) or PLAYSTYLE_FUN_RELAXED,
+    }
+    if voice and voice.None then data.voiceMode = voice.None end
+    local names = Q.DungeonNames(list)
+    local p = { at = GetTime(), dungeon = names, dungeonIDs = list, fromDungeonTab = true, errors = {} }
+    Q.pendingCreate = p
+    local called, created = NS.GuardTag("C_LFGList.CreateListing(dungeon)", C_LFGList.CreateListing, data)
+    Trace("MASMORRA", "listar: atividades=%s estilo=%s voz=%s chamada=%s resposta=%s", table.concat(list, ","),
+        tostring(data.generalPlaystyle), tostring(data.voiceMode), tostring(called), tostring(created))
+    if not called or created == false then
+        Q.pendingCreate = nil
+        NS.Print(L["the game did not accept the listing. Send /gf diag to the author."])
+        refresh("dungeon-refused")
+        return false
+    end
+    C_Timer.After(CREATE_WAIT, function()
+        if Q.pendingCreate ~= p then return end
+        Q.pendingCreate = nil
+        if Q.HasListing() then return end
+        NS.Print(L["the game did not create the listing. Open Looking For Group to list by hand, and send /gf diag to the author."])
+        Trace("MASMORRA", "listagem sem resposta do jogo em %ds; erros do jogo: %s", CREATE_WAIT,
+            #p.errors > 0 and table.concat(p.errors, " / ") or "nenhum")
+        refresh("dungeon-timeout")
+    end)
+    refresh("dungeon-create")
+    return true
+end
+
+-- Atividades da sua listagem ativa, quando o jogo deixa ler (lista vazia se não der).
+function Q.ActiveActivityIDs()
+    if not (C_LFGList and C_LFGList.GetActiveEntryInfo) then return {} end
+    local ok, info = pcall(C_LFGList.GetActiveEntryInfo)
+    if not ok or type(info) ~= "table" or isSecret(info) then return {} end
+    local out = {}
+    local ids = info.activityIDs
+    if type(ids) == "table" and not isSecret(ids) then
+        for _, a in ipairs(ids) do if num(a) then out[#out + 1] = a end end
+    elseif num(info.activityID) then
+        out[1] = info.activityID
+    end
+    return out
+end
+
 -- Descrição da listagem: o addon NÃO consegue preencher. A caixa de descrição do Looking For Group
 -- é uma referência segura da Blizzard (Blizzard_LFGVanilla_Listing.xml: StoreSecureReference,
 -- SetSecurityDisableSetText e SetSecurityDisablePaste): addon não escreve nela, nem colar o jogo deixa.
@@ -612,6 +713,7 @@ function Q.CheckListing(why)
     end
     if not Q.wasListed then return end
     Q.wasListed = false
+    if NS.OnListingGone then NS.OnListingGone(why) end
     -- a listagem que saiu não era a da missão (masmorra, ou a de outro líder): nada a limpar
     if not Q.questListing then Trace("MISSAO", "listagem que não era de missão saiu (%s)", tostring(why)) return end
     Q.questListing = nil
@@ -1135,7 +1237,11 @@ local function onEvent(_, event, ...)
         if p and Q.HasListing() then
             Q.pendingCreate = nil
             Q.questListing = p.questID
-            if p.dungeon then
+            if p.fromDungeonTab then
+                NS.Print(format(L["your group is listed in Looking For Group, in Dungeons: %s."], p.dungeon))
+                Trace("MASMORRA", "listagem criada: %s", table.concat(p.dungeonIDs or {}, ","))
+                if NS.OnDungeonListed then NS.OnDungeonListed(p.dungeonIDs) end
+            elseif p.dungeon then
                 NS.Print(format(L["your group is listed in Looking For Group, in Dungeons: %s."], p.dungeon))
             else
                 NS.Print(L["your group is listed in Looking For Group for this quest."])

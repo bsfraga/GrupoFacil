@@ -2,6 +2,28 @@
 local ADDON, NS = ...
 
 NS.LOCALES.de = {
+    -- v0.15: listar grupo de masmorra pela aba Masmorras
+    ["Search players"] = "Spieler suchen",
+    ["Searches the players looking for a group in %s, the dungeons you listed."] = "Sucht die Spieler, die eine Gruppe für %s suchen, die Dungeons deines Eintrags.",
+    ["List group"] = "Gruppe eintragen",
+    ["Listing..."] = "Wird eingetragen...",
+    ["Listed for: %s."] = "Eingetragen für: %s.",
+    ["Lists your group in Looking For Group, in Dungeons (up to 3), without opening the game's window. Then Search players finds who is looking for a group there. The game keeps the description for you to write in its window."] = "Trägt deine Gruppe in der Gruppensuche unter Dungeons ein (bis zu 3), ohne das Fenster des Spiels zu öffnen. Danach findet Spieler suchen, wer dort eine Gruppe sucht. Die Beschreibung lässt das Spiel nur dich in seinem Fenster schreiben.",
+    ["pick at least one dungeon"] = "wähle mindestens einen Dungeon",
+    ["Near my level"] = "Für meine Stufe",
+    ["All dungeons (%d)"] = "Alle Dungeons (%d)",
+    ["%d of %d picked"] = "%d von %d gewählt",
+    ["List your group for which dungeons? (up to 3)"] = "Gruppe für welche Dungeons eintragen? (bis zu 3)",
+    ["Looking For Group has no dungeons to list."] = "Die Gruppensuche hat keine Dungeons zum Eintragen.",
+    ["List"] = "Eintragen",
+    ["Lists your group in Looking For Group for the dungeons you picked. No description: the game keeps it for you to write in its window."] = "Trägt deine Gruppe in der Gruppensuche für die gewählten Dungeons ein. Ohne Beschreibung: die lässt das Spiel nur dich in seinem Fenster schreiben.",
+    ["Your group is listed. Click Search players."] = "Deine Gruppe ist eingetragen. Klicke auf Spieler suchen.",
+    ["New: list your dungeon group from the addon"] = "Neu: Dungeongruppe direkt im Addon eintragen",
+    ["List group, in the Dungeons tab, lists your group in Looking For Group without opening the game's window: pick up to 3 dungeons (the ones for your level come first) and click List. Then Search players finds who is looking for a group in those dungeons, already in Players."] = "Gruppe eintragen im Reiter Dungeons trägt deine Gruppe in der Gruppensuche ein, ohne das Fenster des Spiels zu öffnen: wähle bis zu 3 Dungeons (die für deine Stufe zuerst) und klicke auf Eintragen. Danach findet Spieler suchen, wer in diesen Dungeons eine Gruppe sucht, schon unter Spieler.",
+    ["Where: the List group button, next to Search again in the Dungeons tab."] = "Wo: die Schaltfläche Gruppe eintragen, neben Erneut suchen im Reiter Dungeons.",
+    ["Open the Dungeons tab"] = "Reiter Dungeons öffnen",
+    ["Once listed, the same button takes your group out of Looking For Group."] = "Nach dem Eintragen nimmt dieselbe Schaltfläche deine Gruppe wieder aus der Gruppensuche.",
+    ["The game keeps the description for you: write it in its window if you want one."] = "Die Beschreibung überlässt das Spiel dir: schreib sie in seinem Fenster, wenn du eine willst.",
     -- v0.14: novidades
     ["New: groups for your quests"] = "Neu: Gruppen für deine Quests",
     ["A magnifier next to each quest in the objective list and in the quest details. Click it: GrupoFacil searches Looking For Group in the quest's zone and shows first the groups doing that quest. No group? Create one with one click. Players who also use GrupoFacil find each other's quests silently, and the invite from the leader you asked is accepted by itself."] = "Eine Lupe neben jeder Quest in der Zielliste und in den Questdetails. Klick drauf: GrupoFacil sucht in der Gruppensuche in der Zone der Quest und zeigt zuerst die Gruppen, die diese Quest machen. Keine Gruppe? Erstelle eine mit einem Klick. Spieler, die auch GrupoFacil nutzen, sehen still die Quests der anderen, und die Einladung des Leiters, den du gefragt hast, wird von selbst angenommen.",

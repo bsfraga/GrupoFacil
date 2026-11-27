@@ -5,6 +5,28 @@
 local ADDON, NS = ...
 
 local PT = {
+    -- v0.15: listar grupo de masmorra pela aba Masmorras
+    ["Search players"] = "Buscar jogadores",
+    ["Searches the players looking for a group in %s, the dungeons you listed."] = "Busca os jogadores procurando grupo em %s, as masmorras que você listou.",
+    ["List group"] = "Listar grupo",
+    ["Listing..."] = "Listando...",
+    ["Listed for: %s."] = "Listado para: %s.",
+    ["Lists your group in Looking For Group, in Dungeons (up to 3), without opening the game's window. Then Search players finds who is looking for a group there. The game keeps the description for you to write in its window."] = "Lista seu grupo no Looking For Group, em Masmorras (até 3), sem abrir a janela do jogo. Depois, Buscar jogadores acha quem procura grupo nelas. A descrição o jogo deixa só para você escrever na janela dele.",
+    ["pick at least one dungeon"] = "marque ao menos uma masmorra",
+    ["Near my level"] = "Do meu nível",
+    ["All dungeons (%d)"] = "Todas as masmorras (%d)",
+    ["%d of %d picked"] = "%d de %d marcadas",
+    ["List your group for which dungeons? (up to 3)"] = "Listar seu grupo para quais masmorras? (até 3)",
+    ["Looking For Group has no dungeons to list."] = "O Looking For Group não tem masmorras para listar.",
+    ["List"] = "Listar",
+    ["Lists your group in Looking For Group for the dungeons you picked. No description: the game keeps it for you to write in its window."] = "Lista seu grupo no Looking For Group para as masmorras marcadas. Sem descrição: o jogo deixa só você escrever na janela dele.",
+    ["Your group is listed. Click Search players."] = "Seu grupo está listado. Clique em Buscar jogadores.",
+    ["New: list your dungeon group from the addon"] = "Novo: liste seu grupo de masmorra pelo addon",
+    ["List group, in the Dungeons tab, lists your group in Looking For Group without opening the game's window: pick up to 3 dungeons (the ones for your level come first) and click List. Then Search players finds who is looking for a group in those dungeons, already in Players."] = "Listar grupo, na aba Masmorras, lista seu grupo no Looking For Group sem abrir a janela do jogo: marque até 3 masmorras (as do seu nível vêm primeiro) e clique em Listar. Depois, Buscar jogadores acha quem procura grupo nessas masmorras, já em Jogadores.",
+    ["Where: the List group button, next to Search again in the Dungeons tab."] = "Onde: o botão Listar grupo, ao lado de Buscar de novo na aba Masmorras.",
+    ["Open the Dungeons tab"] = "Abrir a aba Masmorras",
+    ["Once listed, the same button takes your group out of Looking For Group."] = "Listado, o mesmo botão tira seu grupo do Looking For Group.",
+    ["The game keeps the description for you: write it in its window if you want one."] = "A descrição o jogo deixa para você: escreva na janela dele se quiser.",
     -- v0.14: novidades
     ["New: groups for your quests"] = "Novo: grupos para as suas missões",
     ["A magnifier next to each quest in the objective list and in the quest details. Click it: GrupoFacil searches Looking For Group in the quest's zone and shows first the groups doing that quest. No group? Create one with one click. Players who also use GrupoFacil find each other's quests silently, and the invite from the leader you asked is accepted by itself."] = "Uma lupa ao lado de cada missão na lista de objetivos e nos detalhes da missão. Clique nela: o GrupoFacil busca no Looking For Group a zona da missão e mostra primeiro os grupos fazendo essa missão. Nenhum grupo? Crie um com um clique. Quem também usa o GrupoFacil descobre a missão do outro em silêncio, e o convite do líder a quem você pediu vaga é aceito sozinho.",

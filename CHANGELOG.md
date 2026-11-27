@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+- **List group** in the Dungeons tab (next to **Search again**) lists your group in Looking For Group, in Dungeons, without opening the game's window. Pick up to 3 dungeons (the game's limit); the ones for your level come first, and **All dungeons** shows the rest. The dungeons of the Dungeon filter start picked. Same fields as the game's own List button, and no description (the game keeps that box for the player).
+- Once the game confirms the listing, the list switches to **Players** and **Search again** becomes **Search players**, glowing: one more click searches who is looking for a group in the dungeons you listed (the game allows one search or listing per click).
+- Listed, the button becomes **Remove listing**. Only the leader (or a solo player) can list or remove.
+
 ## 0.14.1
 - The ready message of **Recommend to a friend** is shorter and no longer counts clicks.
 

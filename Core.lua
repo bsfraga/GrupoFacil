@@ -266,6 +266,8 @@ local function rememberSearch(category, filter, preferred, language, crossFactio
             tostring(category), D.str(copyList(activities)))
         return
     end
+    -- uma busca da janela do jogo depois de listar: o Buscar jogadores pendente deixa de valer
+    if NS.awaitPlayerSearch and not NS.addonSearching then NS.awaitPlayerSearch = false end
     NS.lastSearch = {
         category = category,
         filter = (not isSecret(filter) and filter) or 0,
@@ -359,7 +361,35 @@ function NS.SearchAgain()
     if not ok then return false, L["the search failed (see /gf diag)"] end
     if not NS.searching then NS.MarkSearching() end -- com o hook desligado
     NS.resultsFromQuest = false -- buscou masmorras (mesmo sem o hook, o aviso da missão sai)
+    if NS.awaitPlayerSearch then
+        NS.awaitPlayerSearch = false
+        Trace("MASMORRA", "busca dos jogadores para a listagem: atividades=%s", D.str(acts))
+    end
     return true
+end
+
+-- Seu grupo foi listado pela aba Masmorras: a próxima busca é a dos jogadores dessas masmorras
+-- (pedido do Fraga, 27/11). A busca exige outro clique (uma ação protegida por clique), então o
+-- botão vira "Buscar jogadores" e pulsa; a lista passa para Jogadores.
+function NS.OnDungeonListed(ids)
+    local acts = copyList(ids)
+    if not acts or #acts == 0 then return end
+    NS.listedDungeons = acts
+    NS.lastSearch = { category = DUNGEON_CATEGORY, filter = 0, preferred = 0, language = nil, crossFaction = false, activities = acts }
+    GrupoFacilDB.filters.mode = "players"
+    NS.awaitPlayerSearch = true
+    NS.status = L["Your group is listed. Click Search players."]
+    NS.Refresh("dungeon-listed")
+end
+
+-- A listagem saiu (tirada aqui, no Looking For Group do jogo, ou o grupo acabou).
+function NS.OnListingGone(why)
+    if not (NS.listedDungeons or NS.awaitPlayerSearch) then return end
+    NS.listedDungeons = nil
+    NS.awaitPlayerSearch = false
+    if NS.status == L["Your group is listed. Click Search players."] then NS.status = nil end
+    Trace("MASMORRA", "listagem saiu (%s)", tostring(why))
+    NS.Refresh("listing-gone")
 end
 
 ------------------------------------------------------------------------

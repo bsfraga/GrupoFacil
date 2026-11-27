@@ -194,7 +194,7 @@ function LFG:api(c)
     function api.GetActiveEntryInfo()
         local l = lfg.active[c]
         if not l then return nil end
-        return { activityIDs = { l.activityIDs[1] }, questID = l.questID, newPlayerFriendly = false, autoAccept = false }
+        return { activityIDs = { unpack(l.activityIDs) }, questID = l.questID, newPlayerFriendly = false, autoAccept = false }
     end
     function api.CreateListing(data)
         if not protected("CreateListing") then return false end
@@ -203,6 +203,9 @@ function LFG:api(c)
         end
         if lfg.active[c] then return false end
         if c.data.inGroup and not c.data.leader then return false end
+        -- Looking For Group clássico: no máximo 3 atividades por listagem
+        if #data.activityIDs > 3 then return false end
+        for _, a in ipairs(data.activityIDs) do if not ACTIVITIES[a] then error("Usage: C_LFGList.CreateListing(createData)", 2) end end
         c.data.createdListings = c.data.createdListings or {}
         table.insert(c.data.createdListings, data)
         -- Forever: sem estilo de jogo o jogo aceita a chamada e não cria nada, sem evento nenhum
@@ -220,7 +223,7 @@ function LFG:api(c)
         for i = 2, (c.data.inGroup and math.max(2, c.data.groupSize or 2) or 1) do
             members[#members + 1] = { name = "Membro" .. i, level = c.level, class = "MAGE", role = "DAMAGER" }
         end
-        local l = { leader = members[1].name, members = members, activityIDs = { data.activityIDs[1] },
+        local l = { leader = members[1].name, members = members, activityIDs = { unpack(data.activityIDs) },
             questID = data.questID, owner = c, age = 0 }
         lfg:add(l)
         lfg.active[c] = l
