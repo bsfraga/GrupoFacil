@@ -626,6 +626,15 @@ function Q.ListDungeons(ids)
     local names = Q.DungeonNames(list)
     local p = { at = GetTime(), dungeon = names, dungeonIDs = list, fromDungeonTab = true, errors = {} }
     Q.pendingCreate = p
+    -- de onde veio o clique (para o /gf diag, se o jogo bloquear)
+    local foci = rawget(_G, "GetMouseFoci")
+    local focus = rawget(_G, "GetMouseFocus")
+    local owner
+    if foci then local ok, t = pcall(foci); owner = ok and type(t) == "table" and t[1] or nil
+    elseif focus then local ok, f = pcall(focus); owner = ok and f or nil end
+    local ownerName = type(owner) == "table" and owner.GetName and select(2, pcall(owner.GetName, owner))
+    Trace("MASMORRA", "clique: foco=%s combate=%s", tostring(ownerName or (type(owner) == "table" and "quadro sem nome") or owner),
+        tostring(InCombatLockdown and InCombatLockdown()))
     local called, created = NS.GuardTag("C_LFGList.CreateListing(dungeon)", C_LFGList.CreateListing, data)
     Trace("MASMORRA", "listar: atividades=%s estilo=%s voz=%s chamada=%s resposta=%s", table.concat(list, ","),
         tostring(data.generalPlaystyle), tostring(data.voiceMode), tostring(called), tostring(created))
@@ -639,7 +648,13 @@ function Q.ListDungeons(ids)
         if Q.pendingCreate ~= p then return end
         Q.pendingCreate = nil
         if Q.HasListing() then return end
-        NS.Print(L["the game did not create the listing. Open Looking For Group to list by hand, and send /gf diag to the author."])
+        local blocked = false
+        for _, e in ipairs(p.errors) do if tostring(e):find("ADDON_ACTION_BLOCKED", 1, true) then blocked = true end end
+        if blocked then
+            NS.Print(L["the game blocked the listing from the addon. List in the Looking For Group window for now, and send /gf diag to the author."])
+        else
+            NS.Print(L["the game did not create the listing. Open Looking For Group to list by hand, and send /gf diag to the author."])
+        end
         Trace("MASMORRA", "listagem sem resposta do jogo em %ds; erros do jogo: %s", CREATE_WAIT,
             #p.errors > 0 and table.concat(p.errors, " / ") or "nenhum")
         refresh("dungeon-timeout")

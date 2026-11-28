@@ -1116,8 +1116,11 @@ function NS.ToggleListMenu(owner)
         m.go:SetScript("OnClick", function()
             local ids = {}
             for i, x in ipairs(listSel) do ids[i] = x end
-            m:Hide()
+            -- Listar ANTES de fechar a lista: no teste do Fraga (27/11) o CreateListing chamado depois
+            -- de esconder o quadro do botão clicado foi bloqueado (ADDON_ACTION_BLOCKED). A criação de
+            -- missão, que lista com o botão ainda na tela, passa.
             NS.Quest.ListDungeons(ids) -- a única ação protegida deste clique
+            m:Hide()
             NS.Refresh("list-go")
         end)
         tooltip(m.go, L["List"], L["Lists your group in Looking For Group for the dungeons you picked. No description: the game keeps it for you to write in its window."])
