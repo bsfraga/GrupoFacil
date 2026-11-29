@@ -6,6 +6,8 @@ local ADDON, NS = ...
 
 local PT = {
     -- v0.15: listar grupo de masmorra pela aba Masmorras
+    ["Clears the dungeon filter and lists every dungeon of Looking For Group. The number is how many results each one has now."] = "Limpa o filtro de masmorra e lista todas as masmorras do Looking For Group. O número é quantos resultados cada uma tem agora.",
+    ["Only with results"] = "Só com resultados",
     ["the game blocked the listing from the addon. List in the Looking For Group window for now, and send /gf diag to the author."] = "o jogo bloqueou a listagem pelo addon. Por enquanto liste pela janela do Looking For Group e mande o /gf diag ao autor.",
     ["Search players"] = "Buscar jogadores",
     ["Searches the players looking for a group in %s, the dungeons you listed."] = "Busca os jogadores procurando grupo em %s, as masmorras que você listou.",

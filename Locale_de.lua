@@ -3,6 +3,8 @@ local ADDON, NS = ...
 
 NS.LOCALES.de = {
     -- v0.15: listar grupo de masmorra pela aba Masmorras
+    ["Clears the dungeon filter and lists every dungeon of Looking For Group. The number is how many results each one has now."] = "Löscht den Dungeonfilter und zeigt alle Dungeons der Gruppensuche. Die Zahl ist, wie viele Ergebnisse jeder gerade hat.",
+    ["Only with results"] = "Nur mit Ergebnissen",
     ["the game blocked the listing from the addon. List in the Looking For Group window for now, and send /gf diag to the author."] = "das Spiel hat den Eintrag durch das Addon blockiert. Trag dich vorerst im Fenster der Gruppensuche ein und schick /gf diag an den Autor.",
     ["Search players"] = "Spieler suchen",
     ["Searches the players looking for a group in %s, the dungeons you listed."] = "Sucht die Spieler, die eine Gruppe für %s suchen, die Dungeons deines Eintrags.",

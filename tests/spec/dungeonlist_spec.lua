@@ -133,6 +133,24 @@ describe("listar grupo de masmorra", function()
         T.clean(c)
     end)
 
+    it("a listagem que o jogo confirma depois da espera ainda vira Buscar jogadores", function()
+        local w = world({ listingDelay = 12 })
+        local c = login(w, { level = 20 })
+        c:click(refs(c).listGroup)
+        c:click(item(c, "Deadmines"))
+        c:click(menu(c).go)
+        T.ok(c.data.createdListings and #c.data.createdListings == 1, "CreateListing chamado")
+        w:advance(10.5)
+        T.has(c:chatLines(), "the game did not create the listing")
+        w:advance(2)
+        T.eq(c.env.C_LFGList.HasActiveEntryInfo(), true)
+        T.has(c:chatLines(), "your group is listed in Looking For Group, in Dungeons: Deadmines")
+        T.eq(c:text(refs(c).listGroup), "Remove listing")
+        T.eq(c:text(refs(c).search), "Search players")
+        T.eq(H.db(c).filters.mode, "players")
+        T.clean(c)
+    end)
+
     it("Tirar listagem tira o grupo e o botão volta a Listar grupo", function()
         local w = world()
         local c = login(w, { level = 20 })
@@ -209,5 +227,77 @@ describe("listar grupo de masmorra", function()
         T.ok(gr.l >= mr.l and gr.r <= mr.r and gr.b >= mr.b, "Listar dentro da lista")
         T.ok(cr.r <= gr.l, "contagem antes do Listar")
         T.clean(c)
+    end)
+end)
+
+describe("filtro de masmorra: Todas as masmorras", function()
+    local function fmenu(c) return c.env.GrupoFacilDungeonMenu end
+    local function fnames(c)
+        local out = {}
+        for _, it in ipairs(fmenu(c).items) do
+            if c.ui.visible(it) then out[#out + 1] = c:text(it.text) end
+        end
+        return out
+    end
+
+    it("mostra todas as masmorras do Looking For Group, não só as dos resultados", function()
+        local w = world()
+        local c = login(w, { level = 20 })
+        w.lfg:add({ leader = "Cura", members = { { name = "Cura", level = 20, class = "PRIEST", roles = { healer = true } } }, activityIDs = { 1 } })
+        H.search(w, c, 2, { 1, 2, 3, 4, 5 })
+        c:click(H.find(c, c.env.GrupoFacilFrame, "^All dungeons$", true))
+        T.ok(H.shown(c, fmenu(c)), "lista do filtro aberta")
+        T.eq(#fnames(c), 1, "só a dos resultados: " .. table.concat(fnames(c), ", "))
+        H.db(c).filters.activities[1] = true
+        c:click(fmenu(c).all)
+        T.eq(next(H.db(c).filters.activities), nil, "limpa o filtro")
+        local n = fnames(c)
+        T.eq(#n, 5, "todas: " .. table.concat(n, ", "))
+        T.match(n[#n], "Scarlet Monastery: Library", "na ordem de nível")
+        T.match(table.concat(n, "\n"), "Gnomeregan.-%(0%)")
+        T.ok(H.shown(c, fmenu(c).onlyResults))
+        c:click(fmenu(c).onlyResults)
+        T.eq(#fnames(c), 1, "volta só para as dos resultados")
+        T.no(H.shown(c, fmenu(c).onlyResults))
+        T.clean(c)
+    end)
+
+    it("muitas masmorras viram colunas dentro da lista, sem nada cortado (português)", function()
+        local LFG = require("sim.lfg")
+        local extra = {}
+        for i = 1, 35 do
+            local id = 500 + i
+            LFG.ACTIVITIES[id] = { fullName = "Masmorra de Teste " .. i, shortName = "T" .. i, maxNumPlayers = 5,
+                minLevelSuggestion = 30 + i, maxLevelSuggestion = 38 + i, categoryID = 2 }
+            extra[#extra + 1] = id
+        end
+        local ok, err = pcall(function()
+            local w = world()
+            local c = login(w, { level = 20 })
+            H.db(c).language = "pt"
+            c:reload()
+            w:advance(0.5)
+            c:slash("/gf")
+            w:advance(0.3)
+            c:click(H.find(c, c.env.GrupoFacilFrame, "^Todas as masmorras$", true))
+            c:click(fmenu(c).all)
+            local m = fmenu(c)
+            local mr = c.ui.rect(m)
+            local count = 0
+            for _, it in ipairs(m.items) do
+                if c.ui.visible(it) then
+                    count = count + 1
+                    local r, b = c.ui.rect(it.text), c.ui.rect(it)
+                    T.ok(r.l >= mr.l and r.r <= mr.r + 0.5 and r.b >= mr.b and r.t <= mr.t, "masmorra " .. count .. " dentro da lista")
+                    T.ok(b.l >= mr.l and b.b >= mr.b, "caixa " .. count .. " dentro da lista")
+                end
+            end
+            T.eq(count, 40, "as 40 masmorras")
+            local ar, orr = c.ui.rect(m.all), c.ui.rect(m.onlyResults)
+            T.ok(orr.r <= mr.r and ar.r <= orr.l, "botões do topo dentro e sem sobrepor")
+            T.clean(c)
+        end)
+        for _, id in ipairs(extra) do LFG.ACTIVITIES[id] = nil end
+        if not ok then error(err, 0) end
     end)
 end)

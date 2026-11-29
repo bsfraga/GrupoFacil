@@ -225,6 +225,17 @@ function LFG:api(c)
         end
         local l = { leader = members[1].name, members = members, activityIDs = { unpack(data.activityIDs) },
             questID = data.questID, owner = c, age = 0 }
+        -- listingDelay: o servidor só lista depois de um tempo (visto no Forever, 28/11: mais de 4 s)
+        local delay = world.config.listingDelay
+        if delay then
+            world:after(delay, function()
+                if c.state ~= "online" or lfg.active[c] then return end
+                lfg:add(l)
+                lfg.active[c] = l
+                c:fireEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE", true)
+            end)
+            return true
+        end
         lfg:add(l)
         lfg.active[c] = l
         world:after(world.config.lfgLatency, function()

@@ -894,27 +894,48 @@ local function dungeonButtonText()
     return format(L["%d dungeons"], n)
 end
 
-local MENU_MAX = 30
+local MENU_COL_ROWS = 15
+-- "Todas as masmorras" mostra TODAS as masmorras do Looking For Group, não só as que estão nos
+-- resultados (teste do Fraga, 29/11: o botão só limpava o filtro e a lista ficava com as 6 dos resultados).
+local dungeonShowAll = false
+local function dungeonMenuList()
+    local all = NS.ActivitiesPresent()
+    if dungeonShowAll and NS.Quest and NS.Quest.DungeonActivities then
+        local seen = {}
+        for _, a in ipairs(all) do seen[a.id] = true end
+        for _, a in ipairs(NS.Quest.DungeonActivities()) do
+            if not seen[a.id] then
+                all[#all + 1] = { id = a.id, name = a.label or a.name or "?", min = a.min, max = a.max, count = 0 }
+            end
+        end
+        table.sort(all, function(x, y)
+            if (x.min or 99) ~= (y.min or 99) then return (x.min or 99) < (y.min or 99) end
+            return x.name < y.name
+        end)
+    end
+    return all
+end
 local function fillDungeonMenu()
     local m = dungeonMenu
-    local all = NS.ActivitiesPresent()
+    local all = dungeonMenuList()
     local set = filters().activities
-    -- as marcadas vêm primeiro: nunca somem do corte, sempre dá para desmarcar
+    -- só os resultados: as marcadas vêm primeiro (nunca somem, sempre dá para desmarcar);
+    -- todas: na ordem de nível, como o Looking For Group
     local list = {}
-    for _, a in ipairs(all) do if set[a.id] then list[#list + 1] = a end end
-    for _, a in ipairs(all) do if not set[a.id] then list[#list + 1] = a end end
-    local shown = math.min(#list, MENU_MAX)
+    if dungeonShowAll then
+        list = all
+    else
+        for _, a in ipairs(all) do if set[a.id] then list[#list + 1] = a end end
+        for _, a in ipairs(all) do if not set[a.id] then list[#list + 1] = a end end
+    end
+    local shown = #list
+    local colW = 200
     for i = 1, shown do
         local it = m.items[i]
         if not it then
             it = CF("CheckButton", nil, m, "UICheckButtonTemplate")
             it:SetSize(22, 22)
-            it:SetPoint("TOPLEFT", 8, -36 - (i - 1) * 22)
             it.text = label(m, "", "GameFontHighlightSmall")
-            -- cantos de cima nas duas pontas: a mesma referência vertical (LEFT + RIGHT do
-            -- menu juntava os textos todos na altura do meio do menu)
-            it.text:SetPoint("TOPLEFT", it, "TOPRIGHT", 2, -5)
-            it.text:SetPoint("TOPRIGHT", m, "TOPRIGHT", -10, -36 - (i - 1) * 22 - 5)
             it.text:SetJustifyH("LEFT")
             it.text:SetWordWrap(false)
             it:SetScript("OnClick", function(self)
@@ -928,30 +949,42 @@ local function fillDungeonMenu()
         it.activityID = a.id
         it:SetChecked(set[a.id] == true)
         local range = levelRange(a.min, a.max)
-        it.text:SetText(a.name .. (range and ("  |cff999999" .. range .. "|r") or "") .. "  |cff777777(" .. a.count .. ")|r")
+        local nameColor = (a.count or 0) > 0 and "" or "|cff999999"
+        it.text:SetText(nameColor .. a.name .. (nameColor ~= "" and "|r" or "") .. (range and ("  |cff999999" .. range .. "|r") or "")
+            .. "  |cff777777(" .. (a.count or 0) .. ")|r")
         it:Show()
         it.text:Show()
+        local tw = (it.text.GetUnboundedStringWidth and it.text:GetUnboundedStringWidth()) or it.text:GetStringWidth() or 0
+        colW = max(colW, tw + 34)
     end
     for i = shown + 1, #m.items do m.items[i]:Hide(); m.items[i].text:Hide() end
-    local width = 220
+    colW = min(colW, 300)
+    local top = 36
     for i = 1, shown do
-        local fs = m.items[i].text
-        local tw = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0
-        width = max(width, tw + 50)
+        local it = m.items[i]
+        local col, row = floor((i - 1) / MENU_COL_ROWS), (i - 1) % MENU_COL_ROWS
+        it:ClearAllPoints()
+        it:SetPoint("TOPLEFT", m, "TOPLEFT", 8 + col * colW, -top - row * 22)
+        it.text:ClearAllPoints()
+        it.text:SetPoint("TOPLEFT", it, "TOPRIGHT", 2, -5)
+        it.text:SetWidth(colW - 30)
     end
+    m.onlyResults:SetShown(dungeonShowAll)
     m.empty:SetShown(shown == 0)
-    m.more:SetShown(#list > shown)
-    if #list > shown then m.more:SetText(format(L["+%d more: pick a level range to narrow the list."], #list - shown)) end
+    m.more:SetShown(false)
     if shown == 0 then
         -- texto em várias linhas, dentro da caixa (antes saía pela borda)
         m.empty:SetText(NS.resultsFromQuest and L["These results are from a quest search. Click Search again to list dungeons."]
             or L["No dungeons in the results yet. Search first."])
-        m:SetWidth(260)
+        local w = max(260, (m.all:GetWidth() or 120) + (m.onlyResults:IsShown() and (m.onlyResults:GetWidth() or 0) + 6 or 0) + 24)
+        m:SetWidth(w)
         local h = (m.empty.GetStringHeight and m.empty:GetStringHeight()) or 14
         if type(h) ~= "number" or h < 14 then h = 14 end
         m:SetHeight(40 + h + 14)
     else
-        m:SetSize(min(width, 420), 46 + shown * 22 + (#list > shown and 18 or 0))
+        local cols = math.ceil(shown / MENU_COL_ROWS)
+        local headW = (m.all:GetWidth() or 120) + (m.onlyResults:IsShown() and (m.onlyResults:GetWidth() or 0) + 6 or 0) + 24
+        m:SetSize(max(cols * colW + 16, headW, 220), top + min(shown, MENU_COL_ROWS) * 22 + 12)
     end
     dungeonBtn:SetText(dungeonButtonText())
 end
@@ -973,7 +1006,15 @@ function NS.ToggleDungeonMenu(owner)
         m.all:SetPoint("TOPLEFT", 10, -10)
         m.all:SetScript("OnClick", function()
             wipe(filters().activities)
+            dungeonShowAll = true
             onFilterChanged()
+            fillDungeonMenu()
+        end)
+        tooltip(m.all, L["All dungeons"], L["Clears the dungeon filter and lists every dungeon of Looking For Group. The number is how many results each one has now."])
+        m.onlyResults = button(m, L["Only with results"], 120, 20)
+        m.onlyResults:SetPoint("LEFT", m.all, "RIGHT", 6, 0)
+        m.onlyResults:SetScript("OnClick", function()
+            dungeonShowAll = false
             fillDungeonMenu()
         end)
         m.empty = label(m, "", "GameFontDisableSmall")

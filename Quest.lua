@@ -39,6 +39,9 @@ local JOIN_WINDOW, JOIN_WARN = 3600, 12 -- o jogo recusa a 17ª entrada em grupo
 local MAX_LOG_IDS = 30
 local REQUEST_TTL = 300
 local CREATE_WAIT = 4      -- s para o jogo responder à criação da listagem
+-- masmorras: no teste do Fraga (28/11) o jogo aceitou e só listou depois de 4 s
+local DUNGEON_WAIT = 10
+local LATE_LISTING = 60    -- s em que uma listagem que chega atrasada ainda é a pedida pela aba Masmorras
 local PLAYSTYLE_FUN_RELAXED = 2 -- Enum.LFGEntryGeneralPlaystyle.FunRelaxed, se o Enum não existir
 
 local function isSecret(v) return NS.isSecret(v) end
@@ -626,6 +629,7 @@ function Q.ListDungeons(ids)
     local names = Q.DungeonNames(list)
     local p = { at = GetTime(), dungeon = names, dungeonIDs = list, fromDungeonTab = true, errors = {} }
     Q.pendingCreate = p
+    Q.lastDungeonRequest = p -- a listagem pode chegar depois da espera (ver LFG_LIST_ACTIVE_ENTRY_UPDATE)
     -- de onde veio o clique (para o /gf diag, se o jogo bloquear)
     local foci = rawget(_G, "GetMouseFoci")
     local focus = rawget(_G, "GetMouseFocus")
@@ -644,7 +648,7 @@ function Q.ListDungeons(ids)
         refresh("dungeon-refused")
         return false
     end
-    C_Timer.After(CREATE_WAIT, function()
+    C_Timer.After(DUNGEON_WAIT, function()
         if Q.pendingCreate ~= p then return end
         Q.pendingCreate = nil
         if Q.HasListing() then return end
@@ -655,7 +659,7 @@ function Q.ListDungeons(ids)
         else
             NS.Print(L["the game did not create the listing. Open Looking For Group to list by hand, and send /gf diag to the author."])
         end
-        Trace("MASMORRA", "listagem sem resposta do jogo em %ds; erros do jogo: %s", CREATE_WAIT,
+        Trace("MASMORRA", "listagem sem resposta do jogo em %ds; erros do jogo: %s", DUNGEON_WAIT,
             #p.errors > 0 and table.concat(p.errors, " / ") or "nenhum")
         refresh("dungeon-timeout")
     end)
@@ -1249,6 +1253,13 @@ local function onEvent(_, event, ...)
         refresh("results")
     elseif event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" then
         local p = Q.pendingCreate
+        -- a listagem de masmorra chegou depois da espera: ainda é a que você pediu
+        local late = Q.lastDungeonRequest
+        if not p and late and not Q.wasListed and Q.HasListing() and GetTime() - late.at < LATE_LISTING then
+            p = late
+            Trace("MASMORRA", "listagem chegou atrasada (%.1f s)", GetTime() - late.at)
+        end
+        if p and p.fromDungeonTab then Q.lastDungeonRequest = nil end
         if p and Q.HasListing() then
             Q.pendingCreate = nil
             Q.questListing = p.questID
