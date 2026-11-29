@@ -220,7 +220,10 @@ function NS.BuildMessage(e)
         act = "[" .. L["dungeon"] .. "]" -- só na prévia, sem grupo escolhido
     end
     local role = NS.MyRolesText()
+    -- em grupo, o pedido diz quem vem junto (no fim, ou onde o modelo tiver {group})
+    local group = NS.PartyText and NS.PartyText() or ""
     local vars = {
+        group = group, grupo = group,
         class = class, classe = class,
         spec = NS.PlayerSpec() or "",
         level = tostring(UnitLevel("player") or ""),
@@ -228,7 +231,9 @@ function NS.BuildMessage(e)
         role = role, funcao = role,
         activity = act, dungeon = act, masmorra = act,
     }
+    local hasGroup = text:find("{group}", 1, true) or text:find("{grupo}", 1, true)
     text = gsub(text, "{(%a+)}", function(k) return vars[k] or ("{" .. k .. "}") end)
+    if group ~= "" and not hasGroup then text = text .. " " .. group end
     text = gsub(text, "%s+([,%.!%?])", "%1") -- "sou Hunter  , posso" -> "sou Hunter, posso"
     text = gsub(text, "%s%s+", " ")
     text = gsub(text, "^%s+", "")
@@ -1216,6 +1221,86 @@ function NS.OpenWhisper(e, text)
     Trace("CHAT", "abrir sussurro via %s: ok=%s", how, tostring(ok))
 end
 
+------------------------------------------------------------------------
+-- pedir vaga com o grupo junto (pedido do Fraga, 29/11/2026)
+------------------------------------------------------------------------
+-- O Looking For Group do Forever é o do Classic Era: grupo listado só tem "Enviar mensagem", não há
+-- inscrição levando o grupo (como no Retail), e o jogo não convida quem já está num grupo. Então o
+-- líder pede a vaga para todos; quando o outro líder aceita, cada um sai do grupo e ele convida
+-- todos (protocolo W/G/M/X/F em Quest.lua).
+NS.PARTY_MAX = 5
+
+local CLASS_WORD = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+    SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid", DEATHKNIGHT = "Death Knight", MONK = "Monk" }
+
+-- "Nome Sobrenome" de uma unidade (o Forever dá o sobrenome no 2º valor de UnitName)
+function NS.UnitFullName(unit)
+    local ok, n, s = pcall(UnitName, unit)
+    if not ok or type(n) ~= "string" or isSecret(n) or n == "" then return nil end
+    if type(s) == "string" and not isSecret(s) and s ~= "" then return n .. " " .. s end
+    return n
+end
+
+local function inRaid() return IsInRaid and IsInRaid() == true end
+
+-- Os outros membros do seu grupo: { name, class, level }. Vazio sem grupo ou em raide.
+function NS.PartyMembers()
+    local out = {}
+    if not IsInGroup() or inRaid() then return out end
+    for i = 1, NS.PARTY_MAX - 1 do
+        local u = "party" .. i
+        local name = NS.UnitFullName(u)
+        if name then
+            local _, class = UnitClass(u)
+            if type(class) ~= "string" or isSecret(class) then class = nil end
+            out[#out + 1] = { name = name, class = class, level = num(UnitLevel(u)) }
+        end
+    end
+    return out
+end
+
+-- Quantos vocês são (você + o grupo).
+function NS.PartySize()
+    if not IsInGroup() then return 1 end
+    local n = GetNumGroupMembers and GetNumGroupMembers() or 1
+    if type(n) ~= "number" or isSecret(n) then return 1 + #NS.PartyMembers() end
+    return math.max(1, n)
+end
+
+-- O líder do seu grupo (nome completo), ou nil se é você ou não há grupo.
+function NS.PartyLeaderName()
+    if not IsInGroup() or UnitIsGroupLeader("player") then return nil end
+    for i = 1, NS.PARTY_MAX - 1 do
+        local u = "party" .. i
+        local ok, lead = pcall(UnitIsGroupLeader, u)
+        if ok and lead == true then return NS.UnitFullName(u) end
+    end
+    return nil
+end
+
+-- Dá para pedir vaga para o grupo todo? Só o líder, e só se o grupo tem lugar para todos.
+function NS.CanAskAsGroup(e)
+    if not IsInGroup() then return true end
+    if inRaid() then return false, L["you are in a raid group"] end
+    if not UnitIsGroupLeader("player") then return false, L["only your group leader can ask for the whole group"] end
+    local n = NS.PartySize()
+    local cap = (e and e.maxPlayers) or NS.PARTY_MAX
+    if ((e and e.numMembers) or 1) + n > cap then return false, format(L["the group has no room for the %d of you"], n) end
+    return true
+end
+
+-- "We are 2: me and Nome Sobrenome (Warrior). ..." para o sussurro (em inglês, como a mensagem padrão)
+function NS.PartyText()
+    if not IsInGroup() then return "" end
+    local list = {}
+    for _, m in ipairs(NS.PartyMembers()) do
+        local cls = m.class and CLASS_WORD[m.class]
+        list[#list + 1] = cls and format("%s (%s)", m.name, cls) or m.name
+    end
+    if #list == 0 then return "" end
+    return format("We are %d: me and %s. Reply and we leave our group so you can invite us.", #list + 1, table.concat(list, ", "))
+end
+
 local SEND_INTERVAL = 3          -- segundos entre dois pedidos de vaga quaisquer
 local RESEND_BLOCK = 300         -- segundos antes de pedir de novo ao mesmo líder
 NS.sendReadyAt = 0
@@ -1224,7 +1309,8 @@ NS.sent = {}                     -- [key] = time() da confirmação
 
 function NS.CanAskToJoin(e)
     if not e or e.solo or e.delisted or not e.name or not e.key then return false, L["no leader data yet"] end
-    if IsInGroup() then return false, L["you are already in a group"] end
+    local okGroup, whyGroup = NS.CanAskAsGroup(e)
+    if not okGroup then return false, whyGroup end
     if NS.InLockdown() then return false, L["the game's chat restriction is active"] end
     local sentAt = NS.sent[e.key]
     if sentAt and time() - sentAt < RESEND_BLOCK then return false, L["already sent recently"] end
@@ -1232,7 +1318,8 @@ function NS.CanAskToJoin(e)
 end
 
 -- text: texto pronto (a janela de missões manda o pedido com o nome da missão)
-function NS.AskToJoin(e, text)
+-- quest (opcional): { id, title } da missão, para o pedido do grupo todo
+function NS.AskToJoin(e, text, quest)
     local ok, why = NS.CanAskToJoin(e)
     if not ok then
         NS.Print(format(L["not sent: %s."], why))
@@ -1241,7 +1328,12 @@ function NS.AskToJoin(e, text)
     end
     if GetTime() < NS.sendReadyAt then NS.Print(L["wait a few seconds between requests."]) return end
     text = text or NS.BuildMessage(e)
+    if #text > 255 then text = text:sub(1, 255) end
     NS.sendReadyAt = GetTime() + SEND_INTERVAL
+    -- em grupo: avisa o seu grupo e manda também o pedido em silêncio (quem tem o GrupoFacil troca sozinho)
+    if IsInGroup() and NS.Quest and NS.Quest.ArmPartyAsk then
+        NS.Quest.ArmPartyAsk(e, quest and quest.id or 0, (quest and quest.title) or e.activityName, true)
+    end
     if GrupoFacilDB.sendMode == "preencher" then
         Trace("PEDIDO", "modo preencher, grupo de %d", e.numMembers)
         NS.OpenWhisper(e, text)

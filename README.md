@@ -24,7 +24,7 @@ The native Looking For Group window lists every player and group with no filters
 - **Who is this?**: right-click a row to run `/who` on the player (you press Enter); their guild and exact zone then show in the tooltip.
 - **One-click actions on each row**
   - **Invite** a solo player (when you are solo or the group leader/assistant).
-  - **Ask to join** a group: sends the leader a whisper such as *"Hi, I'm a level 29 Beast Mastery Hunter, can I join your group?"* (only when you are solo).
+  - **Ask to join** a group: sends the leader a whisper such as *"Hi, I'm a level 29 Beast Mastery Hunter, can I join your group?"*. In a group, the leader asks for everyone (only when the group has room for all of you): the whisper lists who comes along, and if the other leader uses GrupoFacil and accepts, you all leave your group and are invited to theirs on your own. The game's Looking For Group has no way to apply with your group, and it can't invite someone who is already in a group.
   - **Whisper**: opens the chat to write your own message.
 - **Search again** repeats your last Looking For Group search.
 - **List group** lists your group in Looking For Group, in Dungeons, without opening the game's window: pick up to 3 dungeons (the ones for your level first) and click **List**. Then **Search players** finds who is looking for a group in those dungeons, with the list already on Players. Listed, the same button removes the listing. No description (the game keeps that box for the player).

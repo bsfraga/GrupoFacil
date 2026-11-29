@@ -27,6 +27,8 @@ local PAGES = {
         items = {
             "Once listed, the same button takes your group out of Looking For Group.",
             "The game keeps the description for you: write it in its window if you want one.",
+            "Ask to join also works in a group: the leader asks for everyone, when the group has room for all of you.",
+            "If the other leader uses GrupoFacil and accepts, you all leave your group and join theirs on your own. Without GrupoFacil, the whisper says who comes along and the addon offers to leave when the leader replies.",
         },
     },
     {

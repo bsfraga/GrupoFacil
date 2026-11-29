@@ -35,6 +35,9 @@ local BURST, REGEN = 8, 1  -- envio: 8 de uma vez, depois 1 por segundo (o jogo 
 local INVITE_CAP, INVITE_WINDOW = 6, 600
 local REINVITE_WAIT = 60
 local ACCEPT_FOR = 120
+-- pedido do grupo todo (29/11): o outro líder pode demorar a responder e vocês ainda saem do grupo
+local PARTY_ACCEPT_FOR = 600
+local MOVE_WAIT, MOVE_RETRY, MOVE_FOR = 8, 25, 120 -- s: convida quem não avisou; tenta de novo; desiste
 local JOIN_WINDOW, JOIN_WARN = 3600, 12 -- o jogo recusa a 17ª entrada em grupo numa hora (LayerSwap, 25/11/2026)
 local MAX_LOG_IDS = 30
 local REQUEST_TTL = 300
@@ -421,8 +424,13 @@ function Q.BuildMessage(questTitle)
         quest = questTitle and ("[" .. questTitle .. "]") or "" }
     text = gsub(text, "{(%a+)}", function(k) return vars[k] or ("{" .. k .. "}") end)
     text = gsub(text, "%s%s+", " ")
+    -- em grupo: quem vem junto
+    local group = NS.PartyText and NS.PartyText() or ""
+    if group ~= "" then text = text .. " " .. group end
     -- divulga o addon para quem não usa (pedido do Fraga, 26/11; não vai nas Novidades)
-    return text .. " (via GrupoFacil)"
+    text = text .. " (via GrupoFacil)"
+    if #text > 255 then text = text:sub(1, 255) end
+    return text
 end
 
 local function rolesCode()
@@ -434,7 +442,8 @@ end
 function Q.CanJoin(e)
     if not e or not e.name or not e.key then return false, L["no leader data yet"] end
     if e.delisted then return false, L["Left the list"] end
-    if IsInGroup() then return false, L["you are already in a group"] end
+    local okGroup, whyGroup = NS.CanAskAsGroup(e)
+    if not okGroup then return false, whyGroup end
     if NS.InLockdown() then return false, L["the game's chat restriction is active"] end
     local a = Q.asked[e.key]
     if a and GetTime() - a.at < ACCEPT_FOR then return false, L["request already sent"] end
@@ -451,7 +460,12 @@ function Q.Join(e)
     local title = cur and cur.info and cur.info.title
     Q.asked[e.key] = { at = GetTime(), questID = questID, name = e.name }
     local p = Q.peers[e.key]
-    if p and p.gf then
+    if IsInGroup() and p and p.gf then
+        -- em grupo, com o GrupoFacil do outro lado: o pedido do grupo todo vai em silêncio
+        Q.ArmPartyAsk(e, questID, title, true)
+        Trace("GRUPO", "pedido de vaga do grupo (%d) por addon, missão %d", NS.PartySize(), questID)
+        NS.Print(format(L["request for your group sent to %s."], e.name))
+    elseif p and p.gf then
         local _, classFile = UnitClass("player")
         -- o título vai junto: o líder pode não ter a missão no log
         local t = (title or ""):gsub("[%c|]", "")
@@ -461,7 +475,7 @@ function Q.Join(e)
     elseif Q.demo and Q.IsDemoName(e.name) then
         NS.Print(format(L["[demo] whisper that would go to %s: %s"], display(e.name), Q.BuildMessage(title)))
     else
-        NS.AskToJoin(e, Q.BuildMessage(title))
+        NS.AskToJoin(e, Q.BuildMessage(title), { id = questID, title = title })
         Trace("MISSAO", "pedido de vaga por sussurro (líder sem GrupoFacil), missão %d", questID)
     end
     refresh("join")
@@ -911,10 +925,266 @@ local function onJoinReply(sender, rest)
     refresh("reply")
 end
 
+------------------------------------------------------------------------
+-- pedido do grupo todo (pedido do Fraga, 29/11/2026)
+------------------------------------------------------------------------
+-- O jogo não convida quem já está num grupo e o LFG do Forever não tem inscrição em grupo. Então:
+--  W1 <líder>   seu líder avisa o seu grupo: pediu vaga a <líder> para todos (aceite o convite dele)
+--  G1 ...       o pedido em silêncio ao outro líder, com quem vem junto
+--  M1           o outro líder aceitou: saiam do grupo (só para quem você pediu)
+--  X1 <líder>   seu líder manda o seu grupo sair para entrar no grupo de <líder>
+--  F1 n1;n2     "saímos": o outro líder convida esses nomes (só os que vieram no pedido)
+-- Sem o GrupoFacil do outro lado vai o sussurro com os nomes; quando o líder responde, o addon
+-- oferece sair do grupo (Q.MoveParty) e o convite dele é aceito sozinho.
+local function myName()
+    local n, r = UnitName("player")
+    if type(n) ~= "string" or isSecret(n) then return nil end
+    if type(r) == "string" and r ~= "" and not isSecret(r) then return n .. " " .. r end
+    return n
+end
+Q.moving = {}       -- [key do líder que pediu] = { names = { [key] = nome }, invited = { [key] = GetTime() }, at }
+
+local function clean(v) return (tostring(v or ""):gsub("[;,~|\r\n]", " ")) end
+
+local function membersCode(list)
+    local t = {}
+    for _, m in ipairs(list) do t[#t + 1] = format("%s,%s,%d", clean(m.name), m.class or "-", m.level or 0) end
+    return table.concat(t, ";")
+end
+
+local function parseMembers(s)
+    local out = {}
+    for part in (s or ""):gmatch("[^;]+") do
+        local name, class, level = part:match("^%s*([^,]+),([^,]*),(%d*)%s*$")
+        if name and name ~= "" then
+            out[#out + 1] = { name = name, class = (class ~= "" and class ~= "-") and class or nil, level = tonumber(level) }
+        end
+        if #out >= 4 then break end
+    end
+    return out
+end
+
+-- Marca o pedido do grupo todo: o convite desse líder é aceito sozinho, o grupo fica sabendo e,
+-- com sendG, o líder recebe o pedido em silêncio (se tiver o GrupoFacil).
+function Q.ArmPartyAsk(e, questID, title, sendG)
+    if not e or not e.key or not e.name then return end
+    local members = NS.PartyMembers()
+    Q.asked[e.key] = { at = GetTime(), questID = questID or 0, name = e.name, party = true, size = #members + 1 }
+    -- na demonstração o líder é falso: o seu grupo de verdade não é avisado
+    local fake = Q.demo and Q.IsDemoName(e.name)
+    if not fake then
+        for _, m in ipairs(members) do Q.Send(format("W%s %s", Q.PROTO, e.name), m.name) end
+    end
+    if sendG then
+        local _, classFile = UnitClass("player")
+        local msg = format("G%s %d %d %s %s %d %s~%s", Q.PROTO, questID or 0, UnitLevel("player") or 0, classFile or "-",
+            rolesCode(), #members, membersCode(members), clean(title))
+        Q.Send(msg, e.name)
+    end
+    Trace("GRUPO", "pedido do grupo (%d) armado; avisou %d membro(s)", #members + 1, #members)
+end
+
+local function askedParty(k, member)
+    local now = GetTime()
+    for ak, a in pairs(Q.asked) do
+        if a.party and (a.member or false) == (member or false) and now - a.at <= PARTY_ACCEPT_FOR and sameName(ak, k) then
+            return ak, a
+        end
+    end
+end
+
+local function partyCount()
+    if not IsInGroup() then return 1 end
+    return NS.PartySize()
+end
+
+-- você recebe (é o líder): pedido do grupo todo
+local function onGroupRequest(sender, rest)
+    local k = key(sender)
+    if not k then return end
+    local qid, level, class, roles, n, members, title = rest:match("^(%d+)%s+(%d+)%s+(%S+)%s+(%S+)%s+(%d+)%s+([^~]*)~?(.*)$")
+    qid, n = tonumber(qid), tonumber(n)
+    if not qid or not n then return end
+    if NS.IsHiddenByPlayer({ key = k }) or (GrupoFacilDB.blocked and GrupoFacilDB.blocked[k]) then
+        Trace("GRUPO", "pedido de jogador bloqueado ignorado")
+        return
+    end
+    local list = parseMembers(members)
+    if not canLead() then Q.Send("R" .. Q.PROTO .. " no", sender) return end
+    if partyCount() + #list + 1 > NS.PARTY_MAX then Q.Send("R" .. Q.PROTO .. " full", sender) return end
+    for i = #Q.requests, 1, -1 do if Q.requests[i].key == k then table.remove(Q.requests, i) end end
+    if title == "" then title = nil end
+    local same = qid ~= 0 and ((Q.QuestGroup() == qid) or Q.OnQuest(qid))
+    Q.requests[#Q.requests + 1] = { key = k, name = sender, questID = qid, level = tonumber(level), class = class ~= "-" and class or nil,
+        roles = roles, at = GetTime(), same = same, title = title, party = list, size = #list + 1 }
+    Q.Send("R" .. Q.PROTO .. " wait", sender)
+    local qi = qid ~= 0 and Q.Info(qid)
+    local what = (qi and qi.inLog and qi.title) or title or (qi and qi.title) or L["your group"]
+    local names = {}
+    for _, m in ipairs(list) do names[#names + 1] = display(m.name) end
+    if NS.CurrentTab and NS.CurrentTab() == "quests" then
+        NS.Print(format(L["%s wants to join your group with %s, for %s. The request is in the Quests tab."], display(sender),
+            table.concat(names, ", "), what))
+    else
+        NS.Print(format(L["%s wants to join your group with %s, for %s. Open the quest window to invite: /gf quests"], display(sender),
+            table.concat(names, ", "), what))
+    end
+    Trace("GRUPO", "pedido do grupo recebido (%d jogadores, missão %d)", #list + 1, qid)
+    if NS.ShowQuestWindow then NS.ShowQuestWindow(false) end
+    refresh("request")
+end
+
+-- o líder que aceitou convida os nomes do pedido (só esses), sem passar de 5
+local function inviteMoving(mk, names)
+    local mv = Q.moving[mk]
+    if not mv or GetTime() - mv.at > MOVE_FOR then Q.moving[mk] = nil return 0 end
+    local inParty = {}
+    for _, m in ipairs(NS.PartyMembers()) do inParty[key(m.name)] = true end
+    local n = 0
+    for nk, full in pairs(mv.names) do
+        local wanted = not names
+        if names then for _, x in ipairs(names) do if sameName(key(x), nk) then wanted = true end end end
+        local joined = false
+        for pk in pairs(inParty) do if sameName(pk, nk) then joined = true end end
+        if wanted and not joined and not (names and mv.invited[nk]) and partyCount() < NS.PARTY_MAX then
+            mv.invited[nk] = GetTime()
+            inviteName(full)
+            n = n + 1
+        end
+    end
+    Trace("GRUPO", "convidou %d do grupo que pediu", n)
+    return n
+end
+Q.InviteMoving = inviteMoving
+
+local function onFree(sender, rest)
+    local k = key(sender)
+    if not k then return end
+    for mk, mv in pairs(Q.moving) do
+        local known = false
+        for nk in pairs(mv.names) do if sameName(nk, k) then known = true end end
+        if known then
+            local names = { sender }
+            for part in (rest or ""):gmatch("[^;]+") do
+                part = part:gsub("^%s+", ""):gsub("%s+$", "")
+                if part ~= "" then names[#names + 1] = part end
+            end
+            inviteMoving(mk, names)
+            return
+        end
+    end
+end
+
+-- Seu grupo sai para entrar no grupo do líder que aceitou (o convite dele é aceito sozinho).
+-- Chamado pela resposta M1 ou pelo clique em "Sair do grupo" quando o líder respondeu por sussurro.
+function Q.MoveParty(hk)
+    local a = hk and Q.asked[hk]
+    if not a then return false end
+    a.at = GetTime()
+    local me = myName()
+    local free = { me }
+    if IsInGroup() then
+        local members = NS.PartyMembers()
+        for _, m in ipairs(members) do Q.Send(format("X%s %s", Q.PROTO, a.name), m.name) end
+        -- grupo de 2: quando você sai, o outro fica sozinho e já pode ser convidado
+        if #members == 1 then free[2] = members[1].name end
+        Q.pendingFree = { to = a.name, names = free, at = GetTime() }
+        NS.Print(format(L["%s accepted your group: leaving your group so they can invite you all."], display(a.name)))
+        Q.LeaveGroup()
+    else
+        Q.Send("F" .. Q.PROTO .. " " .. table.concat(free, ";"), a.name)
+    end
+    Trace("GRUPO", "saindo do grupo para entrar no grupo de outro líder")
+    refresh("move")
+    return true
+end
+
+local function sendFree()
+    local f = Q.pendingFree
+    if not f or IsInGroup() then return end
+    Q.pendingFree = nil
+    if GetTime() - f.at > MOVE_FOR then return end
+    Q.Send("F" .. Q.PROTO .. " " .. table.concat(f.names, ";"), f.to)
+end
+Q.SendFree = sendFree
+
+-- você pediu (líder do seu grupo): o outro líder aceitou
+local function onMove(sender)
+    local k = key(sender)
+    local hk = k and askedParty(k, false)
+    if not hk then return end
+    Q.answers[hk] = { code = "move", at = GetTime() }
+    if NS.HidePartyMove then NS.HidePartyMove() end
+    Q.MoveParty(hk)
+end
+
+-- você é membro: seu líder pediu vaga para todos a <alvo>
+local function onArm(sender, rest)
+    local target = rest and rest:gsub("^%s+", ""):gsub("%s+$", "")
+    local lead = NS.PartyLeaderName()
+    if not target or target == "" or not lead or not sameName(key(lead), key(sender)) then return end
+    local tk = key(target)
+    if not tk then return end
+    Q.asked[tk] = { at = GetTime(), questID = 0, name = target, party = true, member = true, by = key(sender) }
+    NS.Print(format(L["%s asked %s for a spot for your whole group. If accepted, the addon moves you to the new group."],
+        display(sender), display(target)))
+    Trace("GRUPO", "seu líder pediu vaga para o grupo")
+end
+
+-- você é membro: seu líder manda sair para entrar no grupo de <alvo>
+local function onLeaveFor(sender, rest)
+    local target = rest and rest:gsub("^%s+", ""):gsub("%s+$", "")
+    local tk = target and target ~= "" and key(target)
+    if not tk then return end
+    local hk, a = askedParty(tk, true)
+    if not hk or not (a.by and sameName(a.by, key(sender))) then return end
+    a.at = GetTime()
+    Q.pendingFree = { to = a.name, names = { myName() }, at = GetTime() }
+    if IsInGroup() then
+        NS.Print(format(L["%s accepted your group: leaving your group so they can invite you all."], display(a.name)))
+        Q.LeaveGroup()
+    end
+    sendFree()
+end
+
+-- O líder sem o GrupoFacil respondeu ao pedido do grupo por sussurro: oferece sair do grupo para ele
+-- convidar todos (só oferece; quem sai é você, com um clique).
+function Q.OnWhisper(msg, sender)
+    if isSecret(msg) or isSecret(sender) or type(sender) ~= "string" then return end
+    local k = key(sender)
+    if not k then return end
+    local hk, a = askedParty(k, false)
+    if not hk or a.prompted or not IsInGroup() or not UnitIsGroupLeader("player") then return end
+    if Q.answers[hk] and Q.answers[hk].code == "move" then return end
+    a.prompted = true
+    Trace("GRUPO", "o líder respondeu ao pedido do grupo por sussurro")
+    if NS.ShowPartyMove then NS.ShowPartyMove(hk, a.name, type(msg) == "string" and msg or "") end
+end
+
 -- Convidar, da janela, um pedido recebido (clique).
 function Q.InviteRequest(r)
     if not r then return false end
     if not canLead() then NS.Print(L["only the group leader can invite."]) return false end
+    if r.party then
+        if partyCount() + r.size > NS.PARTY_MAX then NS.Print(L["your group has no room for all of them."]) return false end
+        local names = { [r.key] = r.name }
+        for _, m in ipairs(r.party) do local mk = key(m.name); if mk then names[mk] = m.name end end
+        local mk = r.key
+        Q.moving[mk] = { names = names, invited = {}, at = GetTime() }
+        Q.Send("M" .. Q.PROTO, r.name)
+        for i = #Q.requests, 1, -1 do if Q.requests[i] == r then table.remove(Q.requests, i) end end
+        if r.questID and r.questID ~= 0 then Q.myQuest = Q.myQuest or r.questID end
+        NS.Print(format(L["Waiting for %s's group to leave their group. The addon then invites them all."], display(r.name)))
+        -- quem não avisou que saiu (sem o GrupoFacil ou mensagem perdida) é convidado assim mesmo
+        C_Timer.After(MOVE_WAIT, function() inviteMoving(mk) end)
+        C_Timer.After(MOVE_RETRY, function()
+            local mv = Q.moving[mk]
+            if mv then mv.invited = {} ; inviteMoving(mk) end
+        end)
+        Trace("GRUPO", "aceitou o pedido do grupo (%d)", r.size)
+        refresh("invite")
+        return true
+    end
     local ok = inviteName(r.name)
     for i = #Q.requests, 1, -1 do if Q.requests[i] == r then table.remove(Q.requests, i) end end
     Q.myQuest = Q.myQuest or r.questID
@@ -946,12 +1216,6 @@ local PING_WAIT = 6
 Q.pings = {}
 local pingSeq = 0
 
-local function myName()
-    local n, r = UnitName("player")
-    if type(n) ~= "string" or isSecret(n) then return nil end
-    if type(r) == "string" and r ~= "" and not isSecret(r) then return n .. " " .. r end
-    return n
-end
 
 function Q.Ping(target)
     local self = not target or target == ""
@@ -1066,7 +1330,22 @@ function Q.DemoReceive(target, msg)
     local demo = Q.demo
     Trace("MISSAO", "demonstração: %s para um jogador falso (não enviado)", msg:sub(1, 2))
     local d = demoPersona(target)
-    if not d or msg:sub(1, 1) ~= "J" then return end
+    local kind = msg:sub(1, 1)
+    -- pedido do grupo todo: o líder falso aceita, mas nada sai do grupo de verdade na demonstração
+    if d and kind == "G" then
+        C_Timer.After(1, function()
+            if Q.demo ~= demo then return end
+            Q.OnAddonMessage(Q.PREFIX, "R" .. Q.PROTO .. " " .. d.reply, "WHISPER", d.name)
+            if d.reply ~= "wait" then return end
+            C_Timer.After(2, function()
+                if Q.demo ~= demo then return end
+                NS.Print(format(L["[demo] %s accepted your group. Outside the demo, you all would leave your group now and %s would invite each one."],
+                    display(d.name), display(d.name)))
+            end)
+        end)
+        return
+    end
+    if not d or kind ~= "J" then return end
     C_Timer.After(1, function()
         if Q.demo ~= demo then return end
         Q.OnAddonMessage(Q.PREFIX, "R" .. Q.PROTO .. " " .. d.reply, "WHISPER", d.name)
@@ -1122,6 +1401,11 @@ function Q.OnAddonMessage(prefix, msg, channel, sender)
     if kind == "?" then replyQuests(sender)
     elseif kind == "Q" then onAnswer(sender, rest)
     elseif kind == "J" then onJoinRequest(sender, rest)
+    elseif kind == "G" then onGroupRequest(sender, rest)
+    elseif kind == "M" then onMove(sender)
+    elseif kind == "W" then onArm(sender, rest)
+    elseif kind == "X" then onLeaveFor(sender, rest)
+    elseif kind == "F" then onFree(sender, rest)
     elseif kind == "R" then onJoinReply(sender, rest)
     elseif kind == "I" then onInfo(sender, rest)
     elseif kind == "P" then Q.OnPing(sender, rest)
@@ -1137,7 +1421,7 @@ function Q.OnInvite(name)
     local now = GetTime()
     local hit
     for ak, a in pairs(Q.asked) do
-        if now - a.at <= ACCEPT_FOR and sameName(ak, k) then hit = ak end
+        if now - a.at <= (a.party and PARTY_ACCEPT_FOR or ACCEPT_FOR) and sameName(ak, k) then hit = ak end
     end
     if not hit then return end
     local a = Q.asked[hit]
@@ -1194,6 +1478,7 @@ function Q.OnRoster()
         Q.pendingJoin = nil
     elseif not now and wasInGroup then
         if not Q.HasListing() then Q.myQuest = nil end
+        sendFree() -- saiu para entrar no grupo de outro líder: avisa que já pode convidar
     end
     wasInGroup = now
     refresh("roster")
@@ -1223,7 +1508,7 @@ end
 -- eventos
 ------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "CHAT_MSG_ADDON", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE", "LFG_LIST_SEARCH_RESULTS_RECEIVED",
+for _, e in ipairs({ "CHAT_MSG_ADDON", "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE", "LFG_LIST_SEARCH_RESULTS_RECEIVED",
     "PLAYER_LOGIN" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -1240,6 +1525,8 @@ local function onEvent(_, event, ...)
         wasInGroup = IsInGroup() and true or false
     elseif event == "CHAT_MSG_ADDON" then
         Q.OnAddonMessage(...)
+    elseif event == "CHAT_MSG_WHISPER" then
+        Q.OnWhisper(...)
     elseif event == "PARTY_INVITE_REQUEST" then
         Q.OnInvite((...))
     elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then

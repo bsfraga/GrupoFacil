@@ -5,6 +5,27 @@
 local ADDON, NS = ...
 
 local PT = {
+    -- v0.15: pedir vaga estando em grupo
+    ["[demo] %s accepted your group. Outside the demo, you all would leave your group now and %s would invite each one."] = "[demo] %s aceitou o seu grupo. Fora da demonstração, vocês sairiam do grupo agora e %s convidaria cada um.",
+    ["%s accepted your group: leaving your group so they can invite you all."] = "%s aceitou o seu grupo: saindo do grupo para ele convidar todos.",
+    ["%s answered your group's request: \"%s\". Leave your group so the leader can invite you all?"] = "%s respondeu ao pedido do seu grupo: \"%s\". Sair do grupo para o líder convidar todos?",
+    ["%s asked %s for a spot for your whole group. If accepted, the addon moves you to the new group."] = "%s pediu vaga a %s para o grupo todo. Se aceitarem, o addon leva você para o grupo novo.",
+    ["%s wants to join your group with %s, for %s. Open the quest window to invite: /gf quests"] = "%s quer entrar no seu grupo com %s, para %s. Abra a janela de missões para convidar: /gf quests",
+    ["%s wants to join your group with %s, for %s. The request is in the Quests tab."] = "%s quer entrar no seu grupo com %s, para %s. O pedido está na aba Missões.",
+    ["+%d with them"] = "+%d junto",
+    ["Invites the whole group (%s and %s): they leave their group and the addon invites each one."] = "Convida o grupo todo (%s e %s): eles saem do grupo deles e o addon convida cada um.",
+    ["Join with your group"] = "Entrar com o seu grupo",
+    ["The leader uses GrupoFacil: the request for your whole group goes silently. If accepted, you all leave your group and the leader invites each one."] = "O líder usa o GrupoFacil: o pedido do grupo todo vai em silêncio. Se ele aceitar, todos saem do grupo e ele convida cada um.",
+    ["Waiting for %s's group to leave their group. The addon then invites them all."] = "Esperando o grupo de %s sair do grupo deles. Depois o addon convida todos.",
+    ["You and your group leave the group (whoever has GrupoFacil leaves on their own). The leader's invite is accepted on its own."] = "Você e o seu grupo saem do grupo (quem tem o GrupoFacil sai sozinho). O convite do líder é aceito sozinho.",
+    ["only your group leader can ask for the whole group"] = "só o líder do seu grupo pede vaga para o grupo todo",
+    ["request for your group sent to %s."] = "pedido do seu grupo enviado a %s.",
+    ["the group has no room for the %d of you"] = "o grupo não tem vaga para vocês %d",
+    ["you are in a raid group"] = "você está num grupo de raide",
+    ["your group"] = "o seu grupo",
+    ["your group has no room for all of them."] = "seu grupo não tem vaga para todos eles.",
+    ["Ask to join also works in a group: the leader asks for everyone, when the group has room for all of you."] = "Pedir vaga também funciona em grupo: o líder pede para todos, quando o grupo tem vaga para vocês todos.",
+    ["If the other leader uses GrupoFacil and accepts, you all leave your group and join theirs on your own. Without GrupoFacil, the whisper says who comes along and the addon offers to leave when the leader replies."] = "Se o outro líder usa o GrupoFacil e aceita, vocês saem do grupo e entram no dele sozinhos. Sem o GrupoFacil, o sussurro diz quem vem junto e o addon oferece sair quando o líder responde.",
     -- v0.15: listar grupo de masmorra pela aba Masmorras
     ["Clears the dungeon filter and lists every dungeon of Looking For Group. The number is how many results each one has now."] = "Limpa o filtro de masmorra e lista todas as masmorras do Looking For Group. O número é quantos resultados cada uma tem agora.",
     ["Only with results"] = "Só com resultados",

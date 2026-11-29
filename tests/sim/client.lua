@@ -368,6 +368,7 @@ function Client:buildEnv()
     env.RETRIEVING_DATA = "Retrieving data"
     env.ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
     env.ERR_FRIEND_OFFLINE_S = "%s has gone offline."
+    env.ERR_ALREADY_IN_GROUP_S = "%s is already in a group."
     env.BNET_CLIENT_WOW = "WoW"
     env.WOW_PROJECT_ID = 2
     env.WOW_PROJECT_CLASSIC = 2

@@ -4,6 +4,10 @@
 - **List group** in the Dungeons tab (next to **Search again**) lists your group in Looking For Group, in Dungeons, without opening the game's window. Pick up to 3 dungeons (the game's limit); the ones for your level come first, and **All dungeons** shows the rest. The dungeons of the Dungeon filter start picked. Same fields as the game's own List button, and no description (the game keeps that box for the player).
 - Once the game confirms the listing, the list switches to **Players** and **Search again** becomes **Search players**, glowing: one more click searches who is looking for a group in the dungeons you listed (the game allows one search or listing per click).
 - Listed, the button becomes **Remove listing**. Only the leader (or a solo player) can list or remove.
+- **Ask to join** (Dungeons) and **Join** (Quests) also work when you are in a group: the leader asks for the whole group, and only when the group has room for all of you. The game's Looking For Group has no way to apply with your group and can't invite someone who is already in a group, so:
+  - If the other leader uses GrupoFacil, the request (with who comes along) shows in their Quests tab. When they click **Invite**, everyone in your group who has GrupoFacil leaves your group by themselves and their invite is accepted on its own. Whoever has no GrupoFacil gets the invite once they are out of the group.
+  - If the other leader doesn't use GrupoFacil, the whisper says who comes along. When the leader whispers back, GrupoFacil offers to leave your group (one click; your group's GrupoFacil players leave with you) and the leader's invite is accepted on its own.
+  - The rest of your group is told, in the chat, that you asked for everyone.
 
 ## 0.14.1
 - The ready message of **Recommend to a friend** is shorter and no longer counts clicks.
