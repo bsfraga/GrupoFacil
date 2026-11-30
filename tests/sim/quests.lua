@@ -161,24 +161,110 @@ function Q.install(c, env)
     end
 
     -- grupo
+    -- Modelo de grupo de verdade (c.data.party, compartilhado pelos membros): convite -> AcceptGroup
+    -- entra no grupo de quem convidou; LeaveParty sai, e o grupo de 1 se desfaz (como no jogo).
+    -- Quem já está num grupo não recebe convite: quem convidou vê "X is already in a group." (sistema).
+    -- Testes antigos que só põem c.data.inGroup = true continuam valendo (sem c.data.party).
     env.GetNumGroupMembers = function()
+        if c.data.party then return #c.data.party.members end
         if not c.data.inGroup then return 0 end
         return math.max(2, c.data.groupSize or 0)
     end
-    local function join(leader)
-        local function into(x, isLeader)
-            local was = x.data.inGroup
+    -- party1..party4: os outros membros, na ordem de entrada
+    local function partyUnit(u)
+        local P = c.data.party
+        local i = type(u) == "string" and tonumber(u:match("^party(%d)$"))
+        if not P or not i then return nil end
+        local n = 0
+        for _, x in ipairs(P.members) do
+            if x ~= c then n = n + 1; if n == i then return x end end
+        end
+    end
+    local baseName, baseClass, baseLevel, baseLeader = env.UnitName, env.UnitClass, env.UnitLevel, env.UnitIsGroupLeader
+    local CLASS = { WARRIOR = "Warrior", MAGE = "Mage", PRIEST = "Priest", ROGUE = "Rogue", HUNTER = "Hunter", DRUID = "Druid",
+        PALADIN = "Paladin", WARLOCK = "Warlock", SHAMAN = "Shaman" }
+    env.UnitName = function(u)
+        local x = partyUnit(u)
+        if x then return x.name, (x.opts.unitNameSurname ~= false and x.surname) or nil end
+        return baseName(u)
+    end
+    env.UnitClass = function(u)
+        local x = partyUnit(u)
+        if x then return CLASS[x.class] or x.class, x.class, 1 end
+        return baseClass(u)
+    end
+    env.UnitLevel = function(u)
+        local x = partyUnit(u)
+        if x then return x.level end
+        return baseLevel(u)
+    end
+    env.UnitExists = function(u) return u == "player" or partyUnit(u) ~= nil end
+    env.UnitIsConnected = function(u) local x = partyUnit(u); return u == "player" or (x ~= nil and x.state == "online") end
+    env.UnitIsGroupLeader = function(u)
+        local x = partyUnit(u)
+        if x then return c.data.party.leader == x end
+        return baseLeader(u)
+    end
+
+    local function sync(P, joined)
+        for _, x in ipairs(P.members) do
+            x.data.party = P
             x.data.inGroup = true
-            if isLeader and not was then x.data.leader = true end
-            x.data.groupSize = math.max(2, (x.data.groupSize or 0) + (was and 1 or 2))
+            x.data.leader = (P.leader == x)
+            x.data.groupSize = #P.members
             if x.state == "online" then
                 x:fireEvent("GROUP_ROSTER_UPDATE")
-                if not was then x:fireEvent("GROUP_JOINED") end
+                if joined and joined[x] then x:fireEvent("GROUP_JOINED") end
             end
         end
-        into(leader, true)
-        into(c, false)
-        c.data.groupLeader = leader
+    end
+    world.syncParty = sync
+    -- keep: quem fica sozinho quando o grupo se desfaz continua com a listagem (dá para listar sozinho)
+    local function out(x, keep)
+        x.data.party, x.data.inGroup, x.data.leader, x.data.groupSize = nil, false, false, 0
+        if world.lfg.active[x] and not keep then world.lfg:removeActive(x) end
+        if x.state == "online" then
+            x:fireEvent("GROUP_LEFT")
+            x:fireEvent("GROUP_ROSTER_UPDATE")
+        end
+    end
+    world.leaveParty = function(x)
+        local P = x.data.party
+        if not P then
+            if not x.data.inGroup then return end
+            x.data.inGroup, x.data.leader, x.data.groupSize = false, false, 0
+            if world.lfg.active[x] then world.lfg:removeActive(x) end
+            x:fireEvent("GROUP_LEFT")
+            x:fireEvent("GROUP_ROSTER_UPDATE")
+            return
+        end
+        for i, m in ipairs(P.members) do if m == x then table.remove(P.members, i) break end end
+        out(x)
+        if #P.members == 1 then
+            out(P.members[1], true) -- grupo de 1 se desfaz
+            P.members = {}
+        elseif #P.members > 1 then
+            if P.leader == x then P.leader = P.members[1] end
+            sync(P)
+        end
+    end
+    local function join(leader)
+        local P = leader.data.party
+        local joined = {}
+        if not P then
+            P = { leader = leader, members = { leader } }
+            joined[leader] = not leader.data.inGroup
+            -- grupo antigo do teste (só a flag): conta os membros que o teste disse ter
+            P.extra = (leader.data.inGroup and math.max(0, (leader.data.groupSize or 2) - 1)) or 0
+        end
+        if #P.members + (P.extra or 0) >= 5 then return end
+        P.members[#P.members + 1] = c
+        joined[c] = true
+        sync(P, joined)
+        if P.extra and P.extra > 0 then
+            for _, x in ipairs(P.members) do x.data.groupSize = #P.members + P.extra end
+        end
+        c.data.groupLeader = P.leader
         world.groupJoins = (world.groupJoins or 0) + 1
     end
     env.AcceptGroup = function()
@@ -187,17 +273,17 @@ function Q.install(c, env)
         c.data.pendingInvite = nil
         c.data.invitePopup = nil
         c.data.accepted = (c.data.accepted or 0) + 1
-        world:after(world.config.latency, function() join(from) end)
+        world:after(world.config.latency, function()
+            if c.data.inGroup then return end
+            join(from)
+        end)
     end
     env.DeclineGroup = function() c.data.pendingInvite = nil; c.data.invitePopup = nil end
     env.StaticPopup_Hide = function(which) if which == "PARTY_INVITE" then c.data.invitePopup = nil end end
     env.LeaveParty = function()
         if not c.data.inGroup then return end
-        c.data.inGroup, c.data.leader, c.data.groupSize = false, false, 0
         c.data.left = (c.data.left or 0) + 1
-        if world.lfg.active[c] then world.lfg:removeActive(c) end
-        c:fireEvent("GROUP_LEFT")
-        c:fireEvent("GROUP_ROSTER_UPDATE")
+        world.leaveParty(c)
     end
     env.C_PartyInfo.LeaveParty = env.LeaveParty
 end

@@ -165,7 +165,7 @@ end
 ------------------------------------------------------------------------
 local modeButtons, classButtons, roleChecks, roleLabels, rows = {}, {}, {}, {}, {}
 local minBox, maxBox, sortBtn, statusFS, searchBtn, pageFS, previewFS, hideDelistedCheck, roleLabel
-local dungeonBtn, compactBtn, hiddenBtn
+local dungeonBtn, compactBtn, hiddenBtn, listBtn
 local filterWidgets = {} -- tudo que some no modo compacto
 
 local function filters() return GrupoFacilDB.filters end
@@ -541,14 +541,65 @@ function NS.BuildUI()
         end
         NS.Refresh("search")
     end)
-    tooltip(searchBtn, L["Search again"], L["Repeats the last Looking For Group search (same category and activities)."])
+    fitWidth(searchBtn, 120, { L["Search again"], L["Search players"] })
+    tooltip(searchBtn, function() return NS.awaitPlayerSearch and L["Search players"] or L["Search again"] end, function()
+        if NS.awaitPlayerSearch then
+            return format(L["Searches the players looking for a group in %s, the dungeons you listed."], NS.Quest.DungeonNames(NS.listedDungeons))
+        end
+        return L["Repeats the last Looking For Group search (same category and activities)."]
+    end)
+    -- destaque do Buscar jogadores: pulsa depois que o grupo é listado, até o clique
+    do
+        local glow = searchBtn:CreateTexture(nil, "OVERLAY")
+        glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
+        glow:SetBlendMode("ADD")
+        glow:SetVertexColor(1, 0.82, 0)
+        glow:SetPoint("TOPLEFT", searchBtn, "TOPLEFT", -2, 2)
+        glow:SetPoint("BOTTOMRIGHT", searchBtn, "BOTTOMRIGHT", 2, -2)
+        glow:Hide()
+        searchBtn.glow = glow
+        local t = 0
+        searchBtn:SetScript("OnUpdate", function(_, elapsed)
+            if not glow:IsShown() then return end
+            t = t + (elapsed or 0)
+            glow:SetAlpha(0.3 + 0.7 * math.abs(math.sin(t * 3)))
+        end)
+    end
+
+    -- listar o grupo para masmorras (pedido do Fraga, 27/11): o clique abre a lista das masmorras;
+    -- listado, o mesmo botão tira a listagem
+    listBtn = button(panel, L["List group"], 110)
+    fitWidth(listBtn, 110, { L["List group"], L["Remove listing"], L["Listing..."] })
+    listBtn:SetPoint("RIGHT", searchBtn, "LEFT", -6, 0)
+    listBtn:SetScript("OnClick", function(self)
+        local Q = NS.Quest
+        if Q.HasListing() then
+            if IsInGroup() and not UnitIsGroupLeader("player") then return end
+            NS.CloseListMenu()
+            Q.RemoveListing()
+        else
+            NS.ToggleListMenu(self)
+        end
+        NS.Refresh("list")
+    end)
+    tooltip(listBtn, function() return NS.Quest.HasListing() and L["Remove listing"] or L["List group"] end, function()
+        local Q = NS.Quest
+        if Q.HasListing() then
+            if IsInGroup() and not UnitIsGroupLeader("player") then return L["only the group leader can list the group"] end
+            local ids = NS.listedDungeons or Q.ActiveActivityIDs()
+            return (#ids > 0 and (format(L["Listed for: %s."], Q.DungeonNames(ids)) .. "\n") or "") .. L["Takes your group out of Looking For Group."]
+        end
+        local ok, why = Q.CanListDungeons()
+        if not ok then return L["Unavailable: "] .. why end
+        return L["Lists your group in Looking For Group, in Dungeons (up to 3), without opening the game's window. Then Search players finds who is looking for a group there. The game keeps the description for you to write in its window."]
+    end)
     statusFS = label(panel, "", "GameFontHighlightSmall")
     statusFS:SetJustifyH("LEFT")
     statusFS:SetWordWrap(false)
 
     -- escondidos nesta sessão e bloqueados: só aparece quando há algum
     hiddenBtn = button(panel, format(L["Hidden (%d)"], 0), 100)
-    hiddenBtn:SetPoint("RIGHT", searchBtn, "LEFT", -6, 0)
+    hiddenBtn:SetPoint("RIGHT", listBtn, "LEFT", -6, 0)
     fitWidth(hiddenBtn, 100, { format(L["Hidden (%d)"], 99) })
     hiddenBtn:SetScript("OnClick", function(self) NS.ToggleHiddenMenu(self) end)
     tooltip(hiddenBtn, L["Hidden players"], L["Players and groups you hid or blocked. Click to show them again. Players on your game ignore list stay hidden; change that in the game's ignore list."])
@@ -665,7 +716,7 @@ function NS.BuildUI()
 
     -- referências para o tour (Onboarding.lua)
     NS.UIRefs = { modeFirst = modeButtons.players, modeLast = modeButtons.all, level = lvl, clear = clear,
-        search = searchBtn, list = list, pageUp = up, preview = previewFS, options = gear }
+        search = searchBtn, listGroup = listBtn, list = list, pageUp = up, preview = previewFS, options = gear }
 
     NS.ApplyCompact()
 
@@ -680,6 +731,7 @@ function NS.BuildUI()
     end)
     frame:SetScript("OnHide", function()
         NS.CloseDungeonMenu()
+        NS.CloseListMenu()
         if NS.CloseRowMenu then NS.CloseRowMenu() end
         NS.CloseHiddenMenu()
         if NS.OnPanelHidden then NS.OnPanelHidden() end
@@ -692,7 +744,7 @@ end
 -- O status termina antes do botão Escondidos (quando ele aparece) ou de Buscar de novo.
 local statusAnchoredTo
 function NS.AnchorStatus()
-    local target = hiddenBtn:IsShown() and hiddenBtn or searchBtn
+    local target = hiddenBtn:IsShown() and hiddenBtn or listBtn
     if statusAnchoredTo == target and NS.statusAnchoredY == NS.statusY then return end
     statusAnchoredTo, NS.statusAnchoredY = target, NS.statusY
     statusFS:ClearAllPoints()
@@ -842,27 +894,48 @@ local function dungeonButtonText()
     return format(L["%d dungeons"], n)
 end
 
-local MENU_MAX = 30
+local MENU_COL_ROWS = 15
+-- "Todas as masmorras" mostra TODAS as masmorras do Looking For Group, não só as que estão nos
+-- resultados (teste do Fraga, 29/11: o botão só limpava o filtro e a lista ficava com as 6 dos resultados).
+local dungeonShowAll = false
+local function dungeonMenuList()
+    local all = NS.ActivitiesPresent()
+    if dungeonShowAll and NS.Quest and NS.Quest.DungeonActivities then
+        local seen = {}
+        for _, a in ipairs(all) do seen[a.id] = true end
+        for _, a in ipairs(NS.Quest.DungeonActivities()) do
+            if not seen[a.id] then
+                all[#all + 1] = { id = a.id, name = a.label or a.name or "?", min = a.min, max = a.max, count = 0 }
+            end
+        end
+        table.sort(all, function(x, y)
+            if (x.min or 99) ~= (y.min or 99) then return (x.min or 99) < (y.min or 99) end
+            return x.name < y.name
+        end)
+    end
+    return all
+end
 local function fillDungeonMenu()
     local m = dungeonMenu
-    local all = NS.ActivitiesPresent()
+    local all = dungeonMenuList()
     local set = filters().activities
-    -- as marcadas vêm primeiro: nunca somem do corte, sempre dá para desmarcar
+    -- só os resultados: as marcadas vêm primeiro (nunca somem, sempre dá para desmarcar);
+    -- todas: na ordem de nível, como o Looking For Group
     local list = {}
-    for _, a in ipairs(all) do if set[a.id] then list[#list + 1] = a end end
-    for _, a in ipairs(all) do if not set[a.id] then list[#list + 1] = a end end
-    local shown = math.min(#list, MENU_MAX)
+    if dungeonShowAll then
+        list = all
+    else
+        for _, a in ipairs(all) do if set[a.id] then list[#list + 1] = a end end
+        for _, a in ipairs(all) do if not set[a.id] then list[#list + 1] = a end end
+    end
+    local shown = #list
+    local colW = 200
     for i = 1, shown do
         local it = m.items[i]
         if not it then
             it = CF("CheckButton", nil, m, "UICheckButtonTemplate")
             it:SetSize(22, 22)
-            it:SetPoint("TOPLEFT", 8, -36 - (i - 1) * 22)
             it.text = label(m, "", "GameFontHighlightSmall")
-            -- cantos de cima nas duas pontas: a mesma referência vertical (LEFT + RIGHT do
-            -- menu juntava os textos todos na altura do meio do menu)
-            it.text:SetPoint("TOPLEFT", it, "TOPRIGHT", 2, -5)
-            it.text:SetPoint("TOPRIGHT", m, "TOPRIGHT", -10, -36 - (i - 1) * 22 - 5)
             it.text:SetJustifyH("LEFT")
             it.text:SetWordWrap(false)
             it:SetScript("OnClick", function(self)
@@ -876,30 +949,42 @@ local function fillDungeonMenu()
         it.activityID = a.id
         it:SetChecked(set[a.id] == true)
         local range = levelRange(a.min, a.max)
-        it.text:SetText(a.name .. (range and ("  |cff999999" .. range .. "|r") or "") .. "  |cff777777(" .. a.count .. ")|r")
+        local nameColor = (a.count or 0) > 0 and "" or "|cff999999"
+        it.text:SetText(nameColor .. a.name .. (nameColor ~= "" and "|r" or "") .. (range and ("  |cff999999" .. range .. "|r") or "")
+            .. "  |cff777777(" .. (a.count or 0) .. ")|r")
         it:Show()
         it.text:Show()
+        local tw = (it.text.GetUnboundedStringWidth and it.text:GetUnboundedStringWidth()) or it.text:GetStringWidth() or 0
+        colW = max(colW, tw + 34)
     end
     for i = shown + 1, #m.items do m.items[i]:Hide(); m.items[i].text:Hide() end
-    local width = 220
+    colW = min(colW, 300)
+    local top = 36
     for i = 1, shown do
-        local fs = m.items[i].text
-        local tw = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0
-        width = max(width, tw + 50)
+        local it = m.items[i]
+        local col, row = floor((i - 1) / MENU_COL_ROWS), (i - 1) % MENU_COL_ROWS
+        it:ClearAllPoints()
+        it:SetPoint("TOPLEFT", m, "TOPLEFT", 8 + col * colW, -top - row * 22)
+        it.text:ClearAllPoints()
+        it.text:SetPoint("TOPLEFT", it, "TOPRIGHT", 2, -5)
+        it.text:SetWidth(colW - 30)
     end
+    m.onlyResults:SetShown(dungeonShowAll)
     m.empty:SetShown(shown == 0)
-    m.more:SetShown(#list > shown)
-    if #list > shown then m.more:SetText(format(L["+%d more: pick a level range to narrow the list."], #list - shown)) end
+    m.more:SetShown(false)
     if shown == 0 then
         -- texto em várias linhas, dentro da caixa (antes saía pela borda)
         m.empty:SetText(NS.resultsFromQuest and L["These results are from a quest search. Click Search again to list dungeons."]
             or L["No dungeons in the results yet. Search first."])
-        m:SetWidth(260)
+        local w = max(260, (m.all:GetWidth() or 120) + (m.onlyResults:IsShown() and (m.onlyResults:GetWidth() or 0) + 6 or 0) + 24)
+        m:SetWidth(w)
         local h = (m.empty.GetStringHeight and m.empty:GetStringHeight()) or 14
         if type(h) ~= "number" or h < 14 then h = 14 end
         m:SetHeight(40 + h + 14)
     else
-        m:SetSize(min(width, 420), 46 + shown * 22 + (#list > shown and 18 or 0))
+        local cols = math.ceil(shown / MENU_COL_ROWS)
+        local headW = (m.all:GetWidth() or 120) + (m.onlyResults:IsShown() and (m.onlyResults:GetWidth() or 0) + 6 or 0) + 24
+        m:SetSize(max(cols * colW + 16, headW, 220), top + min(shown, MENU_COL_ROWS) * 22 + 12)
     end
     dungeonBtn:SetText(dungeonButtonText())
 end
@@ -921,7 +1006,15 @@ function NS.ToggleDungeonMenu(owner)
         m.all:SetPoint("TOPLEFT", 10, -10)
         m.all:SetScript("OnClick", function()
             wipe(filters().activities)
+            dungeonShowAll = true
             onFilterChanged()
+            fillDungeonMenu()
+        end)
+        tooltip(m.all, L["All dungeons"], L["Clears the dungeon filter and lists every dungeon of Looking For Group. The number is how many results each one has now."])
+        m.onlyResults = button(m, L["Only with results"], 120, 20)
+        m.onlyResults:SetPoint("LEFT", m.all, "RIGHT", 6, 0)
+        m.onlyResults:SetScript("OnClick", function()
+            dungeonShowAll = false
             fillDungeonMenu()
         end)
         m.empty = label(m, "", "GameFontDisableSmall")
@@ -944,6 +1037,161 @@ function NS.ToggleDungeonMenu(owner)
     dungeonMenu:ClearAllPoints()
     dungeonMenu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
     dungeonMenu:Show()
+end
+
+------------------------------------------------------------------------
+-- listar o grupo: escolha das masmorras (até 3)
+------------------------------------------------------------------------
+local listMenu
+local listSel = {}       -- atividades marcadas, na ordem em que foram marcadas
+local listShowAll = false
+local LIST_COL_ROWS = 15
+function NS.CloseListMenu()
+    if listMenu then listMenu:Hide() end
+end
+local function selIndex(id)
+    for i, x in ipairs(listSel) do if x == id then return i end end
+end
+NS.ListSelection = function() return listSel end
+
+local function fillListMenu()
+    local m = listMenu
+    local Q = NS.Quest
+    local all = Q.DungeonActivities()
+    local level = UnitLevel("player") or 1
+    local list, near = {}, 0
+    for _, a in ipairs(all) do if Q.DungeonFits(a, level) then near = near + 1 end end
+    -- sem nenhuma do seu level (level alto ou baixo demais): mostra todas
+    local showAll = listShowAll or near == 0
+    for _, a in ipairs(all) do
+        if showAll or Q.DungeonFits(a, level) or selIndex(a.id) then list[#list + 1] = a end
+    end
+    m.toggle:SetText(showAll and L["Near my level"] or format(L["All dungeons (%d)"], #all))
+    m.toggle:SetShown(near > 0 and near < #all)
+    local full = #listSel >= Q.MAX_DUNGEONS
+    local colW = 200
+    for i, a in ipairs(list) do
+        local it = m.items[i]
+        if not it then
+            it = CF("CheckButton", nil, m, "UICheckButtonTemplate")
+            it:SetSize(22, 22)
+            it.text = label(m, "", "GameFontHighlightSmall")
+            it.text:SetJustifyH("LEFT")
+            it.text:SetWordWrap(false)
+            it:SetScript("OnClick", function(self)
+                local idx = selIndex(self.activityID)
+                if idx then table.remove(listSel, idx)
+                elseif #listSel < NS.Quest.MAX_DUNGEONS then listSel[#listSel + 1] = self.activityID end
+                fillListMenu()
+            end)
+            m.items[i] = it
+        end
+        it.activityID = a.id
+        local on = selIndex(a.id) ~= nil
+        it:SetChecked(on)
+        it:SetEnabled(on or not full)
+        local range = levelRange(a.min, a.max)
+        local color = Q.DungeonFits(a, level) and "|cff55ff55" or "|cffcccccc"
+        it.text:SetText(color .. (a.label or a.name or "?") .. "|r" .. (range and ("  |cff999999" .. range .. "|r") or ""))
+        it:Show()
+        it.text:Show()
+        local tw = (it.text.GetUnboundedStringWidth and it.text:GetUnboundedStringWidth()) or it.text:GetStringWidth() or 0
+        colW = max(colW, tw + 34)
+    end
+    for i = #list + 1, #m.items do m.items[i]:Hide(); m.items[i].text:Hide() end
+    colW = min(colW, 300)
+    local cols = math.max(1, math.ceil(#list / LIST_COL_ROWS))
+    local rowsN = math.min(#list, LIST_COL_ROWS)
+    local top = 54
+    for i = 1, #list do
+        local it = m.items[i]
+        local col, row = floor((i - 1) / LIST_COL_ROWS), (i - 1) % LIST_COL_ROWS
+        local x, y = 8 + col * colW, -top - row * 22
+        it:ClearAllPoints()
+        it:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
+        it.text:ClearAllPoints()
+        it.text:SetPoint("TOPLEFT", it, "TOPRIGHT", 2, -5)
+        it.text:SetWidth(colW - 30)
+    end
+    m.empty:SetShown(#list == 0)
+    local width = max(cols * colW + 16, 300)
+    m:SetWidth(width)
+    m.count:SetText(format(L["%d of %d picked"], #listSel, Q.MAX_DUNGEONS))
+    local ok, why = Q.CanListDungeons(listSel)
+    m.go:SetEnabled(ok and true or false)
+    m.why:SetText((not ok and #listSel > 0) and why or "")
+    local listH = #list == 0 and 30 or rowsN * 22
+    m:SetHeight(top + listH + 40)
+end
+NS.FillListMenu = function() if listMenu and listMenu:IsShown() then fillListMenu() end end
+
+function NS.ToggleListMenu(owner)
+    if not listMenu then
+        local m = CF("Frame", "GrupoFacilListMenu", UIParent, "BackdropTemplate")
+        listMenu = m
+        m:SetFrameStrata("FULLSCREEN_DIALOG")
+        m:EnableMouse(true)
+        m:SetClampedToScreen(true)
+        if m.SetBackdrop then
+            m:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+            m:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
+        end
+        m.title = label(m, L["List your group for which dungeons? (up to 3)"], "GameFontNormal")
+        m.title:SetPoint("TOPLEFT", 12, -12)
+        m.title:SetPoint("TOPRIGHT", m, "TOPRIGHT", -12, -12)
+        m.title:SetJustifyH("LEFT")
+        m.title:SetWordWrap(false)
+        m.toggle = button(m, L["Near my level"], 110, 20)
+        m.toggle:SetPoint("TOPLEFT", 10, -30)
+        fitWidth(m.toggle, 110, { L["Near my level"], format(L["All dungeons (%d)"], 99) })
+        m.toggle:SetScript("OnClick", function()
+            listShowAll = not listShowAll
+            fillListMenu()
+        end)
+        m.empty = label(m, L["Looking For Group has no dungeons to list."], "GameFontDisableSmall")
+        m.empty:SetPoint("TOPLEFT", 12, -56)
+        m.empty:SetJustifyH("LEFT")
+        m.go = button(m, L["List"], 90, 22)
+        m.go:SetPoint("BOTTOMRIGHT", -10, 10)
+        m.go:SetScript("OnClick", function()
+            local ids = {}
+            for i, x in ipairs(listSel) do ids[i] = x end
+            -- Listar ANTES de fechar a lista: no teste do Fraga (27/11) o CreateListing chamado depois
+            -- de esconder o quadro do botão clicado foi bloqueado (ADDON_ACTION_BLOCKED). A criação de
+            -- missão, que lista com o botão ainda na tela, passa.
+            NS.Quest.ListDungeons(ids) -- a única ação protegida deste clique
+            m:Hide()
+            NS.Refresh("list-go")
+        end)
+        tooltip(m.go, L["List"], L["Lists your group in Looking For Group for the dungeons you picked. No description: the game keeps it for you to write in its window."])
+        m.count = label(m, "", "GameFontHighlightSmall")
+        m.count:SetPoint("BOTTOMLEFT", 12, 16)
+        m.count:SetJustifyH("LEFT")
+        m.why = label(m, "", "GameFontDisableSmall")
+        m.why:SetPoint("LEFT", m.count, "RIGHT", 8, 0)
+        m.why:SetPoint("RIGHT", m.go, "LEFT", -8, 0)
+        m.why:SetJustifyH("LEFT")
+        m.why:SetWordWrap(false)
+        m.items = {}
+        NS.RegisterMenu(m) -- Esc, clique fora e troca de aba fecham
+        m:Hide()
+    end
+    if listMenu:IsShown() then listMenu:Hide() return end
+    -- começa com as masmorras do filtro (se houver), até 3
+    if #listSel == 0 then
+        local valid = {}
+        for _, a in ipairs(NS.Quest.DungeonActivities()) do valid[a.id] = true end
+        for a, on in pairs(filters().activities or {}) do
+            if on and valid[a] and #listSel < NS.Quest.MAX_DUNGEONS then listSel[#listSel + 1] = a end
+        end
+        table.sort(listSel)
+    end
+    listMenu.owner = owner
+    fillListMenu()
+    listMenu:ClearAllPoints()
+    listMenu:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -2)
+    listMenu:Show()
 end
 
 ------------------------------------------------------------------------
@@ -1055,6 +1303,7 @@ function NS.SelectTab(key)
     if qp then qp:SetShown(key == "quests") end
     -- qualquer troca de aba fecha as listas abertas (elas pertencem à aba de onde saíram)
     NS.CloseDungeonMenu()
+    NS.CloseListMenu()
     if NS.CloseRowMenu then NS.CloseRowMenu() end
     NS.CloseHiddenMenu()
     for k, b in pairs(frame.tabs) do
@@ -1186,6 +1435,21 @@ function NS.Render()
     NS.FillHiddenMenu()
     statusFS:SetText(status .. (total > 0 and ("  |cffffffff" .. format(L["Showing %d."], total) .. "|r") or ""))
     searchBtn:SetEnabled(GetTime() >= NS.searchReadyAt and not NS.searching and not NS.InLockdown())
+    searchBtn:SetText(NS.awaitPlayerSearch and L["Search players"] or L["Search again"])
+    searchBtn.glow:SetShown(NS.awaitPlayerSearch == true)
+    local Q = NS.Quest
+    if Q.pendingCreate then
+        listBtn:SetText(L["Listing..."])
+        listBtn:SetEnabled(false)
+    elseif Q.HasListing() then
+        listBtn:SetText(L["Remove listing"])
+        listBtn:SetEnabled(not IsInGroup() or UnitIsGroupLeader("player"))
+        NS.CloseListMenu()
+    else
+        listBtn:SetText(L["List group"])
+        listBtn:SetEnabled(not (IsInGroup() and not UnitIsGroupLeader("player")) and not NS.InLockdown())
+    end
+    NS.FillListMenu()
     if total == 0 then
         pageFS:SetText(#NS.order == 0 and L["No results. Search in Looking For Group."] or L["No result passes the filters."])
     else

@@ -210,6 +210,12 @@ function World:deliverInvite(from, name)
     local c = self:reachable(name)
     if c and c.state == "online" then
         self:after(self.config.latency, function()
+            -- no jogo, quem já está num grupo não recebe o convite; quem convidou vê a linha de sistema
+            if c.data.inGroup and not (from.data.party and c.data.party == from.data.party) then
+                self.refusedInvites = (self.refusedInvites or 0) + 1
+                require("sim.net").systemMessage(from, (from.env and from.env.ERR_ALREADY_IN_GROUP_S or "%s is already in a group."):format(c.name))
+                return
+            end
             if c.state == "online" then
                 c.data.pendingInvite = from
                 c.data.invitePopup = true

@@ -469,6 +469,9 @@ local function makeRow(parent, i)
         end
         local ok, why = Q.CanJoin(e)
         if not ok then return L["Unavailable: "] .. why end
+        if e.qPeer and IsInGroup() then
+            return L["The leader uses GrupoFacil: the request for your whole group goes silently. If accepted, you all leave your group and the leader invites each one."]
+        end
         if e.qPeer then return L["The leader uses GrupoFacil: the request goes silently and the leader decides (or the addon invites you)."] end
         return L["Sends: "] .. Q.BuildMessage(Q.current and Q.current.info and Q.current.info.title)
     end)
@@ -511,7 +514,16 @@ local function makeReqRow(parent, i)
     r.yes:SetPoint("RIGHT", r.no, "LEFT", -3, 0)
     r.yes:SetScript("OnClick", function() if r.req then Q.InviteRequest(r.req) end end)
     r.no:SetScript("OnClick", function() if r.req then Q.DismissRequest(r.req) end end)
-    tooltip(r.yes, L["Invite to group"], L["Invites this player, who asked through GrupoFacil."])
+    tooltip(r.yes, L["Invite to group"], function()
+        local req = r.req
+        if req and req.party then
+            local names = {}
+            for _, m in ipairs(req.party) do names[#names + 1] = Q.Display(m.name) .. (m.class and (" " .. (className(m.class) or "")) or "") end
+            return format(L["Invites the whole group (%s and %s): they leave their group and the addon invites each one."],
+                Q.Display(req.name), table.concat(names, ", "))
+        end
+        return L["Invites this player, who asked through GrupoFacil."]
+    end)
     tooltip(r.no, L["Ignore"], L["Removes the request. The player is not told."])
     r:Hide()
     return r
@@ -813,6 +825,7 @@ function NS.RenderQuest()
             local who = Q.Display(req.name) .. (req.level and ("  |cffaaaaaa" .. format(L["Lvl %d"], req.level) .. "|r") or "")
             if req.class then who = who .. " " .. (className(req.class) or "") end
             local what = (qi and qi.inLog and qi.title) or req.title or tostring(req.questID)
+            if req.party then who = who .. "  |cff55ccff" .. format(L["+%d with them"], #req.party) .. "|r" end
             r.text:SetText(who .. "  ·  " .. (req.same and ("|cff55ff55" .. what .. "|r") or what))
             r.text:SetPoint("RIGHT", r.yes, "LEFT", -6, 0)
             r:Show()
@@ -1006,3 +1019,55 @@ function NS.ShowQuestDone(questID, title)
     done:Show()
     NS.RenderQuestDone()
 end
+
+------------------------------------------------------------------------
+-- pedido do grupo todo: o líder sem o GrupoFacil respondeu por sussurro
+------------------------------------------------------------------------
+local move
+
+local function buildMove()
+    move = CF("Frame", "GrupoFacilPartyMove", UIParent, "BasicFrameTemplateWithInset")
+    move:SetSize(380, 150)
+    move:SetPoint("TOP", UIParent, "TOP", 0, -180)
+    move:SetFrameStrata("DIALOG")
+    NS.Toplevel(move)
+    move:SetClampedToScreen(true)
+    move:SetMovable(true)
+    move:EnableMouse(true)
+    move:RegisterForDrag("LeftButton")
+    move:SetScript("OnDragStart", move.StartMoving)
+    move:SetScript("OnDragStop", move.StopMovingOrSizing)
+    move:Hide()
+    local title = move.TitleText or label(move, "", "GameFontHighlight")
+    title:SetText(L["Join with your group"])
+    move.text = label(move, "", "GameFontHighlight")
+    move.text:SetPoint("TOPLEFT", 14, -32)
+    move.text:SetPoint("TOPRIGHT", move, "TOPRIGHT", -14, -32)
+    move.text:SetJustifyH("LEFT")
+    move.text:SetJustifyV("TOP")
+    move.text:SetHeight(70)
+    move.leave = button(move, L["Leave group"], 104)
+    move.leave:SetPoint("BOTTOMLEFT", 12, 12)
+    move.leave:SetScript("OnClick", function()
+        local hk = move.hk
+        move:Hide()
+        if hk then Q.MoveParty(hk) end
+    end)
+    move.later = button(move, L["Not now"], 80)
+    move.later:SetPoint("BOTTOMRIGHT", -12, 12)
+    move.later:SetScript("OnClick", function() move:Hide() end)
+    move:SetWidth(max(380, move.leave:GetWidth() + move.later:GetWidth() + 48))
+    tooltip(move.leave, L["Leave group"], L["You and your group leave the group (whoever has GrupoFacil leaves on their own). The leader's invite is accepted on its own."])
+end
+
+function NS.ShowPartyMove(hk, leader, msg)
+    if not move then buildMove() end
+    move.hk = hk
+    msg = (msg or ""):gsub("|", "||")
+    if #msg > 120 then msg = msg:sub(1, 117) .. "..." end
+    move.text:SetText(format(L["%s answered your group's request: \"%s\". Leave your group so the leader can invite you all?"],
+        Q.Display(leader), msg))
+    move:Show()
+end
+
+function NS.HidePartyMove() if move then move:Hide() end end

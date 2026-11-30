@@ -79,9 +79,10 @@ describe("ações: pedir vaga, convidar, sussurrar", function()
     it("já em grupo, em restrição de chat ou jogador solo: não envia e explica", function()
         local w, c, ns = setup()
         local g = entryOf(ns, "Lider")
+        -- em grupo sem ser o l�der: s� o l�der pede pelo grupo todo (0.15, partyjoin_spec)
         c.data.inGroup = true
         ns.AskToJoin(g)
-        T.has(c:chatLines(), "not sent: you are already in a group")
+        T.has(c:chatLines(), "not sent: only your group leader can ask for the whole group")
         c.data.inGroup = false
         c.chatLockdown = true
         ns.AskToJoin(g)

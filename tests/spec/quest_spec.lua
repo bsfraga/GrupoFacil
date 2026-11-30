@@ -1380,13 +1380,17 @@ describe("quest groups - layout que outro simulador apontou", function()
         T.clean(c)
     end)
 
-    it("Novidades cabem numa tela de 768 px: a janela para na altura da tela e o texto rola", function()
+    it("Novidades cabem numa tela baixa: a janela para na altura da tela e o texto rola", function()
         local w = world()
         local c = login(w, "Jogador", {})
         c.ui.state(c.env.UIParent).fixedRect = { l = 0, r = 1024, t = 768, b = 0 }
         H.ns(c).OpenNews("teste")
         local f = H.ns(c).NewsFrame()
-        T.ok(f:GetHeight() <= 768 - 40, "altura " .. tostring(f:GetHeight()))
+        T.ok(f:GetHeight() <= 768 - 40, "cabe em 768 px: altura " .. tostring(f:GetHeight()))
+        -- tela de 480 px: a página da versão atual (com o report) passa da altura e rola
+        c.ui.state(c.env.UIParent).fixedRect = { l = 0, r = 800, t = 480, b = 0 }
+        H.ns(c).OpenNews("teste")
+        T.ok(f:GetHeight() <= 480 - 40, "altura " .. tostring(f:GetHeight()))
         T.match(c:text(f.pageFS), "scroll for more")
         c.ui.fire(f.scroll, "OnMouseWheel", -1)
         T.ok(f.scroll:GetVerticalScroll() > 0, "a roda rola")
@@ -1452,7 +1456,7 @@ describe("quest groups - layout que outro simulador apontou", function()
         local w = world()
         local c = login(w, "Jogador", {})
         pt(w, c)
-        c.ui.state(c.env.UIParent).fixedRect = { l = 0, r = 1024, t = 768, b = 0 }
+        c.ui.state(c.env.UIParent).fixedRect = { l = 0, r = 800, t = 480, b = 0 }
         H.ns(c).OpenNews("teste")
         local f = H.ns(c).NewsFrame()
         T.match(c:text(f.pageFS), "role para ver mais")

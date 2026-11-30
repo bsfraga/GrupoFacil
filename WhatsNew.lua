@@ -15,6 +15,23 @@ local max, format = math.max, string.format
 -- (chaves novas em todos os Locale_*.lua); quem marcou "Já li" na anterior volta a ver a janela.
 local PAGES = {
     {
+        version = "0.15.0",
+        highlight = {
+            title = "New: list your dungeon group from the addon",
+            body = "List group, in the Dungeons tab, lists your group in Looking For Group without opening the game's window: pick up to 3 dungeons (the ones for your level come first) and click List. Then Search players finds who is looking for a group in those dungeons, already in Players.",
+            where = "Where: the List group button, next to Search again in the Dungeons tab.",
+            icon = "Interface\\Icons\\INV_Misc_GroupLooking",
+            button = "Open the Dungeons tab",
+            open = function() if NS.ShowPanel then NS.ShowPanel(false, "dungeons") end end,
+        },
+        items = {
+            "Once listed, the same button takes your group out of Looking For Group.",
+            "The game keeps the description for you: write it in its window if you want one.",
+            "Ask to join also works in a group: the leader asks for everyone, when the group has room for all of you.",
+            "If the other leader uses GrupoFacil and accepts, you all leave your group and join theirs on your own. Without GrupoFacil, the whisper says who comes along and the addon offers to leave when the leader replies.",
+        },
+    },
+    {
         version = "0.14.0",
         highlight = {
             title = "New: groups for your quests",
