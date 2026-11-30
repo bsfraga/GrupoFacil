@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+- **New version notice**: players with GrupoFacil tell each other, silently (addon message to the group, the guild, or a whisper to players you already talk to through the addon; never a chat channel), which version they have. When someone has a newer one, one line in the chat says so, once per session, with where to update. The newest version seen is remembered and the line comes back once per session until you update.
+- `/gf version` shows your version and the newest one seen; the minimap button's tooltip shows it too. Turn the notice off in the options (General).
+- Test versions never announce themselves to players with a published version, and a version far above yours is ignored. Nothing is sent while the game restricts chat.
+
 ## 0.15.0
 - **List group** in the Dungeons tab (next to **Search again**) lists your group in Looking For Group, in Dungeons, without opening the game's window. Pick up to 3 dungeons (the game's limit); the ones for your level come first, and **All dungeons** shows the rest. The dungeons of the Dungeon filter start picked. Same fields as the game's own List button, and no description (the game keeps that box for the player).
 - Once the game confirms the listing, the list switches to **Players** and **Search again** becomes **Search players**, glowing: one more click searches who is looking for a group in the dungeons you listed (the game allows one search or listing per click).

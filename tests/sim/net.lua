@@ -73,7 +73,30 @@ function Net:sendAddon(c, prefix, msg, chatType, target)
         elseif chatType ~= "SAY" and chatType ~= "YELL" and chatType ~= "CHANNEL" then
             return result(world, R.InvalidChatType)
         end
-        table.insert(self.log, { from = c.name, prefix = prefix, msg = msg, chatType = chatType, status = "group" })
+        local rec = { from = c.name, prefix = prefix, msg = msg, chatType = chatType, status = "group", at = world.now }
+        table.insert(self.log, rec)
+        if c.addonLockdown then rec.status = "lockdown"; return result(world, R.AddOnMessageLockdown) end
+        -- entrega no grupo (c.data.party) e na guilda (mesmo opts.guild), com eco para quem mandou, como no jogo
+        local dests = {}
+        if chatType == "PARTY" or chatType == "RAID" or chatType == "INSTANCE_CHAT" then
+            for _, x in ipairs((c.data.party or { members = {} }).members) do dests[#dests + 1] = x end
+        elseif chatType == "GUILD" then
+            for _, x in ipairs(world.clients) do
+                if x.opts.guild ~= nil and x.opts.guild == c.opts.guild and x.faction == c.faction and x.ruleset == c.ruleset then dests[#dests + 1] = x end
+            end
+        end
+        local senderFull = c:fullName()
+        rec.to = {}
+        for _, dest in ipairs(dests) do
+            if dest.state == "online" then
+                rec.to[#rec.to + 1] = dest.name
+                world:after(cfg.latency, function()
+                    if dest.state ~= "online" or not dest.prefixes[prefix] then return end
+                    self.delivered = self.delivered + 1
+                    dest:fireEvent("CHAT_MSG_ADDON", prefix, msg, chatType, senderFull, dest:fullName(), 0, 0, "", 0)
+                end)
+            end
+        end
         return result(world, R.Success)
     end
     if type(target) ~= "string" or target == "" then return result(world, R.TargetRequired) end
