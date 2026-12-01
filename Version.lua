@@ -148,22 +148,28 @@ local function groupType()
     if IsInGroup and IsInGroup() then return "PARTY" end
 end
 
--- anuncia no grupo (juntando várias mudanças em uma) respeitando o intervalo mínimo
+-- anuncia no grupo (juntando várias mudanças em uma) respeitando o intervalo mínimo.
+-- newPeople: entrou gente que ainda não ouviu. Sem isso (login), só anuncia se este grupo ainda não ouviu nesta sessão.
 local groupTimer = false
-function U.AnnounceGroup()
+U.groupPending = false
+function U.AnnounceGroup(newPeople)
+    local t = groupType()
+    if not newPeople and t and U.lastSent and U.lastSent[t] then return end
+    U.groupPending = true
     if groupTimer then return end
     groupTimer = true
     local function fire()
         groupTimer = false
-        local t = groupType()
-        if not t then return end
-        local last = U.lastSent and U.lastSent[t]
+        local t2 = groupType()
+        if not t2 or not U.groupPending then return end
+        local last = U.lastSent and U.lastSent[t2]
         if last and GetTime() - last < GROUP_EVERY then
             groupTimer = true
             C_Timer.After(GROUP_EVERY - (GetTime() - last) + 0.1, fire)
             return
         end
-        rawBroadcast(t)
+        U.groupPending = false
+        rawBroadcast(t2)
     end
     C_Timer.After(GROUP_DELAY, fire)
 end
@@ -320,14 +326,15 @@ ev:SetScript("OnEvent", D.Wrap("Version.OnEvent", function(_, event, ...)
         U.OnAddonMessage(...)
     elseif event == "GROUP_ROSTER_UPDATE" then
         if not entered then return end
-        if roster() then U.AnnounceGroup() end
+        if roster() then U.AnnounceGroup(true) end
     elseif event == "PLAYER_ENTERING_WORLD" then
         if entered then return end
         entered = true
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, U.PREFIX) end
         C_Timer.After(LOGIN_DELAY, D.Wrap("Version.login", function()
+            -- no grupo, o GROUP_ROSTER_UPDATE do login já pode ter anunciado: AnnounceGroup junta e respeita o intervalo
             roster()
-            if groupType() then rawBroadcast(groupType()) end
+            if groupType() then U.AnnounceGroup() end
             U.AnnounceGuild()
         end))
         C_Timer.After(REMIND_DELAY, D.Wrap("Version.remind", function()
