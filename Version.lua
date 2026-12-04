@@ -235,6 +235,9 @@ function U.Tell(sender)
     if Q and Q.IsDemoName and Q.IsDemoName(sender) then return end
     local k = NS.normName(sender)
     if not k or U.told[k] or U.toldCount >= WHISPER_MAX then return end
+    -- já ouvi a versão dele (grupo, guilda ou sussurro) e não é menor que a minha: não precisa da minha
+    local his = U.heard[k] and U.Parse(U.heard[k])
+    if his and U.Compare(his, m) >= 0 then return end
     U.told[k] = true
     U.toldCount = U.toldCount + 1
     U.whisperQueue[#U.whisperQueue + 1] = sender
