@@ -2,6 +2,19 @@
 local ADDON, NS = ...
 
 NS.LOCALES.es = {
+    -- v0.16: aviso de versão nova
+    ["a new version is out: %s (you have %s). Update it in the CurseForge app or at %s"] = "hay una versión nueva: %s (tienes la %s). Actualízala en la app de CurseForge o en %s",
+    ["your version: %s"] = "tu versión: %s",
+    ["no newer version seen among players with GrupoFacil."] = "no se vio ninguna versión más nueva entre los jugadores con GrupoFacil.",
+    ["/gf version - your version and the newest one seen among players with GrupoFacil"] = "/gf version - tu versión y la más nueva vista entre los jugadores con GrupoFacil",
+    ["Tell me when a new version is out"] = "Avisarme cuando haya una versión nueva",
+    ["Players with GrupoFacil tell each other their version, silently. When someone in your group or guild, or a player you talk to through the addon, has a newer one, one line in the chat says so (once per session)."] = "Quien tiene GrupoFacil cuenta su versión a los demás, en silencio. Cuando alguien de tu grupo o hermandad, o un jugador con quien hablas por el addon, tiene una más nueva, una línea en el chat lo dice (una vez por sesión).",
+    ["New version out: %s"] = "Versión nueva: %s",
+    ["New: know when there is a new version"] = "Nuevo: entérate cuando haya una versión nueva",
+    ["Players with GrupoFacil now tell each other, silently, which version they have. When someone in your group or guild, or a player you talk to through the addon, has a newer one, one line in the chat tells you, once per session, with where to update."] = "Quien tiene GrupoFacil ahora cuenta a los demás, en silencio, qué versión tiene. Cuando alguien de tu grupo o hermandad, o un jugador con quien hablas por el addon, tiene una más nueva, una línea en el chat te avisa, una vez por sesión, con dónde actualizar.",
+    ["Where: the chat, /gf version, and the minimap button's tooltip."] = "Dónde: en el chat, en /gf version y en el tooltip del botón del minimapa.",
+    ["Turn it off in the options, General: Tell me when a new version is out."] = "Para desactivarlo: opciones, General, Avisarme cuando haya una versión nueva.",
+    ["Test versions never announce themselves to players with a published version, and a version far above yours is ignored."] = "Las versiones de prueba nunca se anuncian a quien tiene una versión publicada, y una versión muy por encima de la tuya se ignora.",
     -- v0.15: pedir vaga estando em grupo
     ["[demo] %s accepted your group. Outside the demo, you all would leave your group now and %s would invite each one."] = "[demo] %s aceptó a tu grupo. Fuera de la demostración, saldrían del grupo ahora y %s invitaría a cada uno.",
     ["%s accepted your group: leaving your group so they can invite you all."] = "%s aceptó a tu grupo: saliendo del grupo para que los invite a todos.",

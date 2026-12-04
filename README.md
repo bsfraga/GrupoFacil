@@ -33,6 +33,7 @@ The native Looking For Group window lists every player and group with no filters
 - **Six languages**: English, Brazilian Portuguese, Spanish (Spain), Spanish (Latin America), German and French. It follows your game client until you pick one in the options (the UI reloads).
 - **Resizable window**: drag the bottom-right corner; a taller window shows more rows.
 - **Role icons** for tank, healer and DPS in the list and the filters.
+- **New version notice**: players with GrupoFacil tell each other their version, silently. When someone in your group or guild, or a player you talk to through the addon, has a newer one, one line in the chat tells you (once per session). `/gf version` shows it; turn it off in the options.
 - **Minimap button** and an entry in the AddOns menu: left-click opens the window, right-click opens the options.
 - **Options** in their own window and in *Options > AddOns > GrupoFacil*.
 
@@ -44,6 +45,7 @@ WoW: Forever uses the modern add-on security rules (taint and secret values). Gr
 - Searches only run from your click, as the game requires.
 - Built-in limits on whispers: one request every 3 seconds, the same leader at most once every 5 minutes, and a request is only marked **Sent** after the game confirms it.
 - When the game restricts chat (inside instances), the list freezes and no messages are sent.
+- The version notice goes as an addon message to your group, your guild, or players who already talk to you through the addon: never a chat channel, at most once every 10 minutes to the guild, and nothing while the game restricts chat.
 - Quest groups never use a chat channel: GrupoFacil users talk through addon whispers only, with a send limit. The magnifier buttons sit on top of the quest tracker and quest log without changing them. Auto-invite is off by default and capped at 6 invites every 10 minutes; auto-accept only takes the invite from the leader you asked, for 2 minutes.
 
 ## Usage
@@ -74,6 +76,7 @@ The first time the window opens, a banner offers a 30-second tour of the window.
 | `/gf bug` | Open the **Report a problem** window |
 | `/gf bug <text>` / `/gf bug list` | Report right away from the chat / list your reports and their state |
 | `/gf quests` | Open or close the Quests tab (or click the magnifier next to a quest) |
+| `/gf version` | Your version and the newest one seen among players with GrupoFacil |
 | `/gf news` | Open **What's New**: one page per version, with the report box on the first page (it also opens by itself on every load until you tick "I've read it" for the current version) |
 
 ## Bug reports

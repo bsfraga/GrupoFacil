@@ -94,6 +94,8 @@ function NS.BuildMinimapButton()
         GameTooltip:AddLine(L["Click: open or close the window"], 1, 1, 1)
         GameTooltip:AddLine(L["Right-click: options"], 1, 1, 1)
         GameTooltip:AddLine(L["Drag: move the button"], 0.7, 0.7, 0.7)
+        local newer = NS.Update and NS.Update.Newer and NS.Update.Newer()
+        if newer then GameTooltip:AddLine(string.format(L["New version out: %s"], newer.text), 0.3, 1, 0.3) end
         GameTooltip:Show()
     end))
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

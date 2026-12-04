@@ -432,6 +432,9 @@ function Client:buildEnv()
     local function addonMeta(name, field)
         local toc = world.addons[name]
         if not toc then return nil end
+        -- cada jogador tem a sua instalação: opts.addonVersion = { GrupoFacil = "0.16.0" }
+        local own = c.opts.addonVersion
+        if field == "Version" and type(own) == "table" and own[name] then return own[name] end
         return toc.meta[field]
     end
     env.C_AddOns = {

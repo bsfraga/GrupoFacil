@@ -36,6 +36,7 @@ BugChannel.lua
 BugResolutions.lua
 Core.lua
 Quest.lua
+Version.lua
 UI.lua
 QuestUI.lua
 Options.lua

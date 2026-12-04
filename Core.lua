@@ -35,6 +35,7 @@ local DEFAULTS = {
     autoOpen = true,          -- abre junto com a janela do Looking For Group
     docked = true,            -- encaixado à direita da janela do Looking For Group
     debug = false,
+    updateNotice = true,      -- avisa no chat quando alguém com o GrupoFacil tem versão maior (Version.lua)
     blocked = {},             -- [nome normalizado] = nome como apareceu; bloqueados pelo clique direito
     filters = {
         mode = "players",     -- "players", "groups" ou "all"
@@ -1538,6 +1539,7 @@ local HELP = {
     "/gf bug - report a problem to the author (window); /gf bug <text> - report right away; /gf bug list - your reports",
     "/gf bug link - link to the comments on CurseForge (for other rulesets or factions)",
     "/gf news - what's new in this version",
+    "/gf version - your version and the newest one seen among players with GrupoFacil",
     "/gf quests - quest groups window (or click the magnifier next to a quest)",
     "/gf share - put a ready message recommending GrupoFacil in the chat box (you press Enter); /gf share <name> - whisper it to a friend",
     "/gf debug on | off - show the trace in chat as it happens",
@@ -1553,6 +1555,7 @@ local ALIAS = {
     report = "bug", reportar = "bug", problema = "bug", reports = "bugs",
     missoes = "quests", ["missões"] = "quests", quest = "quests", misiones = "quests", quetes = "quests", ["quêtes"] = "quests",
     indicar = "share", recomendar = "share", recommend = "share", compartilhar = "share", invitar = "share", empfehlen = "share", partager = "share",
+    versao = "version", ["versão"] = "version", ver = "version", ["versión"] = "version", version = "version",
     novidades = "news", whatsnew = "news", notes = "news", changelog = "news", novedades = "news", neuigkeiten = "news", ["nouveautés"] = "news",
 }
 local ON_OFF = function(v) return v and L["on"] or L["off"] end
@@ -1582,6 +1585,8 @@ SlashCmdList.GRUPOFACIL = function(input)
         NS.RecommendAddon("/gf share", rest ~= "" and rest or nil)
     elseif cmd == "news" then
         if NS.OpenNews then NS.OpenNews("/gf news") end
+    elseif cmd == "version" then
+        if NS.Update then NS.Update.Status() end
     elseif cmd == "lang" then
         if l == "" or not NS.SetLanguage(l) then -- recarrega a interface quando troca
             NS.Print(format(L["language: %s (use /gf lang followed by en, pt, es, mx, de or fr)"], NS.LanguageName(NS.Language())))

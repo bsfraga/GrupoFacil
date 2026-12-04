@@ -15,6 +15,21 @@ local max, format = math.max, string.format
 -- (chaves novas em todos os Locale_*.lua); quem marcou "Já li" na anterior volta a ver a janela.
 local PAGES = {
     {
+        version = "0.16.0",
+        highlight = {
+            title = "New: know when there is a new version",
+            body = "Players with GrupoFacil now tell each other, silently, which version they have. When someone in your group or guild, or a player you talk to through the addon, has a newer one, one line in the chat tells you, once per session, with where to update.",
+            where = "Where: the chat, /gf version, and the minimap button's tooltip.",
+            icon = "Interface\\Icons\\INV_Scroll_03",
+            button = "Options",
+            open = function() if NS.OpenOptions then NS.OpenOptions("general") end end,
+        },
+        items = {
+            "Turn it off in the options, General: Tell me when a new version is out.",
+            "Test versions never announce themselves to players with a published version, and a version far above yours is ignored.",
+        },
+    },
+    {
         version = "0.15.0",
         highlight = {
             title = "New: list your dungeon group from the addon",

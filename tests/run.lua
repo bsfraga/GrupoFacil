@@ -24,6 +24,7 @@ local SPECS = {
     "spec.quest_spec",      -- grupos por missão: lupa, janela, sussurro de addon, listagem
     "spec.dungeonlist_spec", -- listar o grupo para masmorras pela aba Masmorras
     "spec.partyjoin_spec",  -- pedir vaga estando em grupo (o grupo todo entra junto)
+    "spec.version_spec",    -- aviso de versão nova entre jogadores com o GrupoFacil
     "spec.smoke_spec",      -- tudo junto em cada idioma, sem erro de Lua
 }
 
